@@ -134,6 +134,20 @@ def base_prompt(state):
     ])
 
 
+class InvalidMove(ValueError):
+    """O texto do modelo não é exatamente um giro válido."""
+
+
+def parse_move_reply(content):
+    """Remove só espaços das pontas e aceita um único token de giro."""
+    if not isinstance(content, str):
+        raise InvalidMove("resposta inválida")
+    token = content.strip()
+    if token not in cube.MOVES:
+        raise InvalidMove(f"resposta inválida: {content!r}")
+    return token
+
+
 def example_block(retrieved):
     lines = ["Similar examples (starting state -> move -> result):"]
     for example, _score in list(retrieved)[:2]:

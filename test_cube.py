@@ -385,6 +385,36 @@ class PromptWithRagTests(unittest.TestCase):
         self.assertNotIn("score", prompt.lower())
 
 
+class StrictReplyTests(unittest.TestCase):
+    def test_accepts_each_move_token_after_trimming_outer_spaces(self):
+        for move in cube.MOVES:
+            self.assertEqual(agent.parse_move_reply(move), move)
+            self.assertEqual(agent.parse_move_reply(f"  {move}\n"), move)
+
+    def test_rejects_empty_text(self):
+        for text in ("", "   ", "\n\t "):
+            with self.assertRaises(agent.InvalidMove):
+                agent.parse_move_reply(text)
+
+    def test_rejects_extra_text_and_hidden_moves(self):
+        for text in ("R.", "The best move is R", "R because it fixes the corner",
+                     "'R'", "`R`", "R'\nF2", "R F", "R, F", "move: R",
+                     "R (clockwise)", "R2!", "I choose U"):
+            with self.assertRaises(agent.InvalidMove, msg=text):
+                agent.parse_move_reply(text)
+
+    def test_rejects_lowercase_spaced_or_unknown_moves(self):
+        for text in ("r", "u2", "R '", "U3", "B", "R2 "):
+            if text.strip() in cube.MOVES:
+                continue
+            with self.assertRaises(agent.InvalidMove, msg=text):
+                agent.parse_move_reply(text)
+
+    def test_non_string_is_invalid(self):
+        with self.assertRaises(agent.InvalidMove):
+            agent.parse_move_reply(None)
+
+
 class StateFormatTests(unittest.TestCase):
     def test_solved_state_has_six_faces_of_four(self):
         self.assertEqual(len(cube.SOLVED), 24)
