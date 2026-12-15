@@ -608,6 +608,37 @@ class GameLoopTests(unittest.TestCase):
         self.assertEqual(result["repetitions"], 0)
         self.assertEqual(result["total_moves"], 1)
 
+    def test_game_can_leave_a_cycle_and_solve(self):
+        initial = cube.apply_move(cube.apply_move(cube.SOLVED, "U"), "R")
+        replies = iter(["R'", "R", "R'", "U'"])
+        result = agent.play_game(initial, 0.0, seed=1,
+                                 ask=lambda *args, **kwargs: next(replies))
+        self.assertEqual(result["status"], "solved")
+        self.assertEqual(result["moves"], ["R'", "R", "R'", "U'"])
+        self.assertEqual(result["total_moves"], 4)
+        self.assertEqual(result["repetitions"], 2)
+        self.assertEqual(result["states"][-1], cube.SOLVED)
+
+    def test_solution_on_the_eighth_move_counts(self):
+        initial = cube.apply_move(cube.apply_move(cube.SOLVED, "U"), "R")
+        replies = iter(["R'", "R", "R'", "R", "R'", "R", "R'", "U'"])
+        result = agent.play_game(initial, 0.0, seed=1,
+                                 ask=lambda *args, **kwargs: next(replies))
+        self.assertEqual(result["status"], "solved")
+        self.assertEqual(result["total_moves"], 8)
+        self.assertEqual(result["total_moves"], agent.MAX_MOVES)
+        self.assertEqual(result["repetitions"], 6)
+        self.assertEqual(result["states"][-1], cube.SOLVED)
+
+    def test_limit_without_solution_is_reported_as_move_limit(self):
+        initial = cube.apply_move(cube.apply_move(cube.SOLVED, "U"), "R")
+        result = agent.play_game(initial, 0.0, seed=1,
+                                 ask=lambda *args, **kwargs: "U")
+        self.assertEqual(result["status"], "move_limit")
+        self.assertEqual(result["total_moves"], 8)
+        self.assertNotEqual(result["states"][-1], cube.SOLVED)
+        self.assertEqual(result["repetitions"], 5)
+
     def test_seed_repeats_for_same_case_and_step_across_conditions(self):
         initial = cube.apply_move(cube.SOLVED, "U")
         no_rag = agent.play_game(initial, 0.0, seed=42, rag=False,
