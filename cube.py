@@ -29,3 +29,22 @@ def group_state(state):
 
 def is_solved(state):
     return validate_state(state) == SOLVED
+
+
+# Cada tupla diz de onde vem o adesivo de cada posição depois do giro.
+# Posições: U 0-3, R 4-7, F 8-11, D 12-15, L 16-19, B 20-23.
+_BASE = {
+    "U": (2, 0, 3, 1, 20, 21, 6, 7, 4, 5, 10, 11, 12, 13, 14, 15, 8, 9, 18, 19, 16, 17, 22, 23),
+}
+MOVES = ("U",)
+
+
+def apply_permutation(state, permutation):
+    clean = validate_state(state)
+    return "".join(clean[index] for index in permutation)
+
+
+def apply_move(state, move):
+    if move not in _BASE:
+        raise ValueError(f"giro desconhecido: {move!r}")
+    return apply_permutation(state, _BASE[move])

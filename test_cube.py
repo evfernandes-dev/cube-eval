@@ -32,5 +32,26 @@ class StateFormatTests(unittest.TestCase):
         self.assertFalse(cube.is_solved(other))
 
 
+class BasicMoveTests(unittest.TestCase):
+    EXAMPLE_2 = "GYWBYGORORYGGWYBWBORORWB"
+
+    def test_u_turns_only_top_layer(self):
+        before = self.EXAMPLE_2
+        after = cube.apply_move(before, "U")
+        self.assertEqual("".join(after[index] for index in range(0, 4)),
+                         before[2] + before[0] + before[3] + before[1])
+        self.assertEqual(after[4:6], before[20:22])
+        self.assertEqual(after[8:10], before[4:6])
+        self.assertEqual(after[16:18], before[8:10])
+        self.assertEqual(after[20:22], before[16:18])
+        untouched = [6, 7, 10, 11, 12, 13, 14, 15, 18, 19, 22, 23]
+        for index in untouched:
+            self.assertEqual(after[index], before[index], index)
+
+    def test_u_matches_documented_transition(self):
+        after = cube.apply_move(self.EXAMPLE_2, "U")
+        self.assertEqual(after, "WGBYORORYGYGGWYBORORWBWB")
+
+
 if __name__ == "__main__":
     unittest.main()
