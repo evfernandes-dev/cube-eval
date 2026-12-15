@@ -34,6 +34,7 @@ class StateFormatTests(unittest.TestCase):
 
 class BasicMoveTests(unittest.TestCase):
     EXAMPLE_2 = "GYWBYGORORYGGWYBWBORORWB"
+    EXAMPLE_4 = "GGGRBYYROYOGBOYBWWOWRRWB"
     EXAMPLE_7 = "WWRWRRBY YGGROYYGOGOWBBOB".replace(" ", "")
 
     def test_u_turns_only_top_layer(self):
@@ -73,6 +74,18 @@ class BasicMoveTests(unittest.TestCase):
     def test_r_matches_documented_transition(self):
         self.assertEqual(cube.apply_move(self.EXAMPLE_7, "R"),
                          "WGRRBRYRYYGGOOYBOGOWWBWB")
+
+    def test_f_rotates_front_face_as_3_1_4_2(self):
+        before = self.EXAMPLE_4
+        after = cube.apply_move(before, "F")
+        self.assertEqual(after[8:12], before[10] + before[8] + before[11] + before[9])
+        untouched = [0, 1, 5, 7, 14, 15, 16, 18, 20, 21, 22, 23]
+        for index in untouched:
+            self.assertEqual(after[index], before[index], index)
+
+    def test_f_matches_documented_transition(self):
+        self.assertEqual(cube.apply_move(self.EXAMPLE_4, "F"),
+                         "GGWWGYRROOGYYBYBWBOORRWB")
 
 
 if __name__ == "__main__":
