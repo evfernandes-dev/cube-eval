@@ -768,3 +768,7 @@ def summarize(records):
         "comparisons": rag_comparison(rows),
         "by_difficulty": difficulty_stats(records),
     }
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1892,6 +1892,124 @@ class BenchmarkOutputTests(unittest.TestCase):
                          "cuboeval --benchmark --seed 7 --resume --output x.jsonl")
 
 
+class TerminalModeTests(unittest.TestCase):
+    def run_cli(self, args, input_text=None, extra_env=None):
+        import os
+        import subprocess
+        import sys
+        env = dict(os.environ)
+        env["PYTHONIOENCODING"] = "utf-8"
+        if extra_env:
+            env.update(extra_env)
+        return subprocess.run(
+            [sys.executable, str(ROOT / "cuboeval.py")] + list(args),
+            input=input_text, capture_output=True, text=True, encoding="utf-8",
+            errors="replace", cwd=str(ROOT), env=env, timeout=30)
+
+    def test_help_is_plain_when_redirected_and_with_no_color(self):
+        for extra in (None, {"NO_COLOR": "1"}):
+            completed = self.run_cli(["--help"], extra_env=extra)
+            self.assertEqual(completed.returncode, 0)
+            self.assertIn("uso:", completed.stdout.lower())
+            self.assertNotIn("\033[", completed.stdout)
+            self.assertNotIn("██", completed.stdout)
+
+    def test_bad_argument_exits_with_portuguese_error(self):
+        for argv in (["--temperature", "2"], ["--difficulty", "9"],
+                     ["--rag", "talvez"], ["--resume"]):
+            completed = self.run_cli(argv)
+            self.assertEqual(completed.returncode, 2, argv)
+            self.assertIn("erro:", completed.stderr.lower())
+            self.assertNotIn("\033[", completed.stderr)
+
+    def test_menu_exit_through_pipe_has_letters_and_no_ansi(self):
+        completed = self.run_cli([], input_text="3\n")
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        output = completed.stdout
+        self.assertIn("CUBO 2×2 · você escolhe, o Qwen joga", output)
+        self.assertIn("1 — Partida", output)
+        self.assertIn("2 — Benchmark", output)
+        self.assertIn("3 — Sair", output)
+        self.assertIn("até mais!", output)
+        self.assertNotIn("\033[", output)
+
+    def test_invalid_menu_input_is_handled_through_pipe(self):
+        completed = self.run_cli([], input_text="x\n3\n")
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertIn("opção inválida; digite 1, 2 ou 3.", completed.stdout)
+        self.assertIn("até mais!", completed.stdout)
+
+    def test_invalid_partida_input_then_exit_through_pipe(self):
+        completed = self.run_cli(
+            [], input_text="1\nabc\n9\n7\n")  # difficulty abc, 9 invalid, then 7 invalid
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        output = completed.stdout
+        self.assertIn("dificuldade inválida; use 1, 2 ou 3.", output)
+        self.assertNotIn("Traceback", output)
+
+    def test_menu_and_flags_produce_the_same_game(self):
+        import io
+        parser = cuboeval.build_parser()
+        for rag_value in ("on", "off"):
+            initial = cuboeval.state_for_difficulty(1, 42)
+            solve = next(move for move in cube.MOVES
+                         if cube.is_solved(cube.apply_move(initial, move)))
+            direct_calls = []
+
+            def direct_ask(prompt, **kwargs):
+                direct_calls.append((prompt, kwargs["temperature"], kwargs["seed"],
+                                     kwargs["model"]))
+                return solve
+
+            direct_stream = io.StringIO()
+            args = parser.parse_args([
+                "--difficulty", "1", "--rag", rag_value,
+                "--temperature", "0,5", "--seed", "42"])
+            direct_games = cuboeval.execute_direct(
+                args, ask=direct_ask, stream=direct_stream)
+
+            menu_calls = []
+
+            def menu_ask(prompt, **kwargs):
+                menu_calls.append((prompt, kwargs["temperature"], kwargs["seed"],
+                                   kwargs["model"]))
+                return solve
+
+            menu_stream = io.StringIO()
+            script = MenuTests.Script(["1", "1", rag_value, "0,5", "42", "1", "3"])
+            code = cuboeval.run_menu(input_func=script, ask=menu_ask,
+                                     stream=menu_stream)
+            self.assertEqual(code, 0)
+            self.assertEqual(len(direct_games), 1)
+            self.assertEqual(direct_games[0]["status"], "solved")
+            self.assertEqual(direct_calls, menu_calls)
+            direct_final = [line for line in direct_stream.getvalue().splitlines()
+                            if line.startswith(("sequência completa:", "motivo do fim:"))]
+            menu_final = [line for line in menu_stream.getvalue().splitlines()
+                          if line.startswith(("sequência completa:", "motivo do fim:"))]
+            self.assertEqual(direct_final, menu_final)
+            self.assertIn("sequência completa: " + solve, direct_final[0])
+
+    def test_menu_namespace_matches_flag_namespace(self):
+        import io
+        captured = {}
+
+        def fake_execute(args, ask=None, stream=None):
+            captured["args"] = args
+            return []
+
+        with mock.patch("cuboeval.execute_direct", side_effect=fake_execute):
+            code = cuboeval.run_menu(
+                input_func=MenuTests.Script(["1", "3", "off", "0,5", "9", "2", "3"]),
+                stream=io.StringIO())
+        self.assertEqual(code, 0)
+        parser = cuboeval.build_parser()
+        flags = parser.parse_args(["--difficulty", "3", "--rag", "off",
+                                   "--temperature", "0.5", "--seed", "9",
+                                   "--attempts", "2"])
+        self.assertEqual(vars(captured["args"]), vars(flags))
+
+
 class StateFormatTests(unittest.TestCase):
     def test_solved_state_has_six_faces_of_four(self):
         self.assertEqual(len(cube.SOLVED), 24)
