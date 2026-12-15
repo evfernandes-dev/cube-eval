@@ -132,3 +132,21 @@ def base_prompt(state):
         "Allowed moves: " + ", ".join(cube.MOVES) + ".",
         "Reply with exactly one move token and nothing else, for example R' or F2.",
     ])
+
+
+def example_block(retrieved):
+    lines = ["Similar examples (starting state -> move -> result):"]
+    for example, _score in list(retrieved)[:2]:
+        lines.append(f"Example {example.number}:")
+        lines.append("  State (U R F D L B): " + cube.group_state(example.state))
+        lines.append("  Move: " + example.move)
+        lines.append("  Result (U R F D L B): " + cube.group_state(example.after))
+    return lines
+
+
+def build_prompt(state, retrieved=()):
+    """Prompt base; com RAG, insere só os exemplos recuperados antes da resposta."""
+    lines = base_prompt(state).splitlines()
+    if retrieved:
+        lines[-1:-1] = example_block(retrieved)
+    return "\n".join(lines)

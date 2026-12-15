@@ -348,6 +348,43 @@ class PromptTests(unittest.TestCase):
         self.assertEqual(different, [4])
 
 
+class PromptWithRagTests(unittest.TestCase):
+    QUERY = "WWYYORORGGGGWWYYORORBBBB"
+
+    def test_no_rag_prompt_is_exactly_the_base_prompt(self):
+        self.assertEqual(agent.build_prompt(self.QUERY), agent.base_prompt(self.QUERY))
+        self.assertEqual(agent.build_prompt(self.QUERY, []), agent.base_prompt(self.QUERY))
+
+    def test_rag_prompt_contains_only_examples_7_and_9(self):
+        retrieved = agent.retrieve(self.QUERY, agent.load_examples())
+        prompt = agent.build_prompt(self.QUERY, retrieved)
+        self.assertIn("Example 7:", prompt)
+        self.assertIn("Example 9:", prompt)
+        for number in (1, 2, 3, 4, 5, 6, 8):
+            self.assertNotIn(f"Example {number}:", prompt)
+        self.assertIn("State (U R F D L B): WWRW RRBY YGGR OYYG OGOW BBOB", prompt)
+        self.assertIn("Move: R", prompt)
+        self.assertIn("Result (U R F D L B): WGRR BRYR YYGG OOYB OGOW WBWB", prompt)
+        self.assertIn("State (U R F D L B): BOWW BYWR RRGO RGYY WGOY GOBB", prompt)
+        self.assertIn("Move: U2", prompt)
+        self.assertIn("Result (U R F D L B): WWOB WGWR GOGO RGYY BYOY RRBB", prompt)
+
+    def test_rag_prompt_keeps_base_rules_and_ends_with_action(self):
+        base_lines = agent.base_prompt(self.QUERY).splitlines()
+        retrieved = agent.retrieve(self.QUERY, agent.load_examples())
+        prompt = agent.build_prompt(self.QUERY, retrieved)
+        for line in base_lines[:-1]:
+            self.assertIn(line, prompt)
+        self.assertTrue(prompt.endswith(base_lines[-1]))
+        self.assertEqual(prompt.count("Goal (U R F D L B)"), 1)
+
+    def test_prompt_never_sends_more_than_two_examples(self):
+        retrieved = agent.retrieve(self.QUERY, agent.load_examples(), k=9)
+        prompt = agent.build_prompt(self.QUERY, retrieved)
+        self.assertEqual(prompt.count("Example "), 2)
+        self.assertNotIn("score", prompt.lower())
+
+
 class StateFormatTests(unittest.TestCase):
     def test_solved_state_has_six_faces_of_four(self):
         self.assertEqual(len(cube.SOLVED), 24)
