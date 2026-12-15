@@ -2010,6 +2010,95 @@ class TerminalModeTests(unittest.TestCase):
         self.assertEqual(vars(captured["args"]), vars(flags))
 
 
+class OutsideRootTests(unittest.TestCase):
+    def test_corpus_is_read_relative_to_agent_file_from_any_cwd(self):
+        import os
+        import tempfile
+        self.assertTrue(agent.RAG_PATH.is_absolute())
+        self.assertEqual(agent.RAG_PATH, ROOT / "RAG.md")
+        previous = os.getcwd()
+        with tempfile.TemporaryDirectory() as folder:
+            os.chdir(folder)
+            try:
+                examples = agent.load_examples()
+                self.assertEqual(len(examples), 9)
+                self.assertEqual([example.number for example in examples],
+                                 list(range(1, 10)))
+                self.assertEqual(len(agent.corpus_fingerprint()), 64)
+            finally:
+                os.chdir(previous)
+
+    def test_direct_cli_runs_without_questions_from_outside_the_repo(self):
+        import contextlib
+        import io
+        import os
+        import tempfile
+        previous = os.getcwd()
+        with tempfile.TemporaryDirectory() as folder:
+            os.chdir(folder)
+            try:
+                for rag_value in ("on", "off"):
+                    captured = {}
+
+                    def fake_chat(prompt, **kwargs):
+                        captured["prompt"] = prompt
+                        return "?"
+
+                    output = io.StringIO()
+                    with mock.patch("agent.chat", side_effect=fake_chat), \
+                            mock.patch("builtins.input",
+                                       side_effect=AssertionError("não deveria perguntar")), \
+                            contextlib.redirect_stdout(output):
+                        code = cuboeval.main([
+                            "--difficulty", "1", "--rag", rag_value,
+                            "--temperature", "0,5", "--seed", "42"])
+                    self.assertEqual(code, 0)
+                    text = output.getvalue()
+                    self.assertIn("partida final", text)
+                    self.assertIn("CUBO 2×2", text)
+                    if rag_value == "on":
+                        self.assertIn("Example ", captured["prompt"])
+                        self.assertIn("exemplos recuperados: #", text)
+                    else:
+                        self.assertNotIn("Example ", captured["prompt"])
+                        self.assertIn("exemplos recuperados: —", text)
+            finally:
+                os.chdir(previous)
+
+    def test_cli_subprocess_starts_from_a_temp_folder(self):
+        import os
+        import subprocess
+        import sys
+        import tempfile
+        env = dict(os.environ)
+        env["PYTHONIOENCODING"] = "utf-8"
+        with tempfile.TemporaryDirectory() as folder:
+            help_run = subprocess.run(
+                [sys.executable, str(ROOT / "cuboeval.py"), "--help"],
+                cwd=folder, capture_output=True, text=True, encoding="utf-8",
+                errors="replace", env=env, timeout=30)
+            self.assertEqual(help_run.returncode, 0)
+            self.assertIn("uso:", help_run.stdout.lower())
+
+            menu_run = subprocess.run(
+                [sys.executable, str(ROOT / "cuboeval.py")],
+                cwd=folder, input="3\n", capture_output=True, text=True,
+                encoding="utf-8", errors="replace", env=env, timeout=30)
+            self.assertEqual(menu_run.returncode, 0, menu_run.stderr)
+            self.assertIn("CUBO 2×2 · você escolhe, o Qwen joga", menu_run.stdout)
+            self.assertIn("até mais!", menu_run.stdout)
+            self.assertNotIn("\033[", menu_run.stdout)
+
+            corpus_run = subprocess.run(
+                [sys.executable, "-c",
+                 "import sys; sys.path.insert(0, r'" + str(ROOT) + "'); "
+                 "import agent; print(len(agent.load_examples()))"],
+                cwd=folder, capture_output=True, text=True, encoding="utf-8",
+                errors="replace", env=env, timeout=30)
+            self.assertEqual(corpus_run.returncode, 0, corpus_run.stderr)
+            self.assertEqual(corpus_run.stdout.strip(), "9")
+
+
 class StateFormatTests(unittest.TestCase):
     def test_solved_state_has_six_faces_of_four(self):
         self.assertEqual(len(cube.SOLVED), 24)
