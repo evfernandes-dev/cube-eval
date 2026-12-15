@@ -1130,6 +1130,100 @@ class RagEffectAndDifficultyTests(unittest.TestCase):
         self.assertEqual(summary["by_difficulty"][3], {"total": 1, "solved": 1})
 
 
+class DenominatorTests(unittest.TestCase):
+    def test_zero_wins_display_dashes_for_means_but_rates_keep_denominator(self):
+        records = [
+            synthetic_record(False, 0.0, "move_limit", moves=8, difficulty=1),
+            synthetic_record(True, 0.0, "move_limit", moves=8, difficulty=1),
+            synthetic_record(False, 0.0, "invalid_response", moves=0, difficulty=1),
+            synthetic_record(True, 0.0, "move_limit", moves=8, difficulty=1),
+        ]
+        summary = cuboeval.summarize(records)
+        off = [row for row in summary["conditions"]
+               if not row["rag"] and row["temperature"] == 0.0][0]
+        on = [row for row in summary["conditions"]
+              if row["rag"] and row["temperature"] == 0.0][0]
+        self.assertEqual(off["total"], 2)
+        self.assertEqual(off["solved"], 0)
+        self.assertEqual(off["solved_pct"], 0.0)
+        self.assertIsNone(off["mean_moves"])
+        self.assertIsNone(off["mean_extra"])
+        self.assertEqual(cuboeval.fmt_percent(off["solved"], off["total"]), "0.0%")
+        self.assertEqual(cuboeval.fmt_number(off["mean_moves"]), cuboeval.DASH)
+        self.assertEqual(cuboeval.fmt_number(on["mean_extra"]), cuboeval.DASH)
+        comparison = summary["comparisons"][0]
+        self.assertEqual(comparison["delta_pp"], 0.0)
+        self.assertEqual(cuboeval.fmt_delta(comparison["delta_pp"]), "0.0 p.p.")
+
+    def test_empty_denominator_displays_dash(self):
+        self.assertEqual(cuboeval.fmt_percent(0, 0), cuboeval.DASH)
+        self.assertEqual(cuboeval.fmt_fraction(0, 0), cuboeval.DASH)
+        self.assertEqual(cuboeval.fmt_delta(None), cuboeval.DASH)
+        self.assertEqual(cuboeval.fmt_percent(1, 3), "33.3%")
+        self.assertEqual(cuboeval.fmt_fraction(2, 7), "2/7")
+        self.assertEqual(cuboeval.fmt_number(2.25), "2.2")
+        self.assertEqual(cuboeval.fmt_delta(12.5), "+12.5 p.p.")
+        self.assertEqual(cuboeval.fmt_delta(-5.0), "-5.0 p.p.")
+
+    def test_service_errors_do_not_become_model_losses(self):
+        import tempfile
+        info = {"model": "qwen2.5:3b", "model_version": "sha256:abc",
+                "ollama_version": "0.40.22"}
+        for error_factory in (
+            lambda: agent.OllamaConnectionError("fora do ar"),
+            lambda: agent.OllamaModelError("modelo ausente"),
+            lambda: agent.OllamaResponseError("json inválido"),
+        ):
+            calls = {"count": 0}
+
+            def flaky(prompt, _factory=error_factory, **kwargs):
+                calls["count"] += 1
+                if calls["count"] > 2:
+                    raise _factory()
+                return "?"
+
+            with tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "results.jsonl"
+                result = agent.run_benchmark(path, seed=42, info=info, ask=flaky)
+                self.assertIsInstance(result["error"], agent.OllamaError)
+                self.assertEqual(result["done"], 2)
+                records = agent.load_records(path)
+                self.assertEqual(len(records), 2)
+                statuses = {record["status"] for record in records}
+                self.assertEqual(statuses, {"invalid_response"})
+                summary = cuboeval.summarize(records)
+                self.assertEqual(summary["total"], 2)
+                self.assertEqual(sum(row["total"] for row in summary["conditions"]), 2)
+
+    def test_partial_batch_uses_real_counts_as_denominators(self):
+        import tempfile
+        info = {"model": "qwen2.5:3b", "model_version": "sha256:abc",
+                "ollama_version": "0.40.22"}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "results.jsonl"
+            result = agent.run_benchmark(path, seed=42, info=info,
+                                         ask=lambda *args, **kwargs: "?")
+            lines = path.read_text(encoding="utf-8").splitlines()
+            path.write_text("\n".join(lines[:17]) + "\n", encoding="utf-8")
+            records = agent.load_records(path)
+            summary = cuboeval.summarize(records)
+            self.assertEqual(summary["total"], 17)
+            self.assertEqual(sum(row["total"] for row in summary["conditions"]), 17)
+            for row in summary["conditions"]:
+                if row["total"] == 0:
+                    self.assertIsNone(row["solved_pct"])
+                    self.assertEqual(cuboeval.fmt_percent(row["solved"], 0),
+                                     cuboeval.DASH)
+                else:
+                    self.assertLessEqual(row["total"], 20)
+            self.assertEqual(summary["by_difficulty"][1]["total"] +
+                             summary["by_difficulty"][2]["total"] +
+                             summary["by_difficulty"][3]["total"], 17)
+            missing = [item for item in summary["comparisons"]
+                       if item["delta_pp"] is None]
+            self.assertTrue(missing)
+
+
 class StateFormatTests(unittest.TestCase):
     def test_solved_state_has_six_faces_of_four(self):
         self.assertEqual(len(cube.SOLVED), 24)

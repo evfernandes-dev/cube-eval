@@ -2,10 +2,37 @@
 
 import agent
 
+DASH = "—"
+
 
 def mean(values):
     values = list(values)
     return sum(values) / len(values) if values else None
+
+
+def fmt_percent(solved, total):
+    if not total:
+        return DASH
+    return f"{100.0 * solved / total:.1f}%"
+
+
+def fmt_fraction(value, total):
+    if not total:
+        return DASH
+    return f"{value}/{total}"
+
+
+def fmt_number(value, digits=1):
+    if value is None:
+        return DASH
+    return f"{value:.{digits}f}"
+
+
+def fmt_delta(value):
+    if value is None:
+        return DASH
+    sign = "+" if value > 0 else ""
+    return f"{sign}{value:.1f} p.p."
 
 
 def difficulty_stats(records):
