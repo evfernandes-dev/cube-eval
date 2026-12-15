@@ -106,3 +106,12 @@ def similarity(state_a, state_b):
     """Produto escalar dos one-hot por canto: oito cantos, máximo 16."""
     return sum(corner_score(a, b)
                for a, b in zip(corner_colors(state_a), corner_colors(state_b)))
+
+
+def retrieve(state, examples, k=2):
+    """Dois exemplos mais próximos; empate pelo número, estado igual sai."""
+    clean = cube.validate_state(state)
+    scored = [(example, similarity(clean, example.state))
+              for example in examples if example.state != clean]
+    scored.sort(key=lambda pair: (-pair[1], pair[0].number))
+    return scored[:k]

@@ -273,6 +273,39 @@ class RagLoadingTests(unittest.TestCase):
             agent.parse_examples(wrong_result)
 
 
+class RetrievalTests(unittest.TestCase):
+    QUERY = "WWYYORORGGGGWWYYORORBBBB"
+
+    def test_query_retrieves_examples_7_and_9(self):
+        ranked = agent.retrieve(self.QUERY, agent.load_examples())
+        self.assertEqual([(example.number, score) for example, score in ranked],
+                         [(7, 7), (9, 6)])
+
+    def test_ties_use_the_example_number(self):
+        examples = [
+            agent.Example(3, cube.SOLVED, "U", cube.apply_move(cube.SOLVED, "U")),
+            agent.Example(1, cube.SOLVED, "U", cube.apply_move(cube.SOLVED, "U")),
+        ]
+        ranked = agent.retrieve(self.QUERY, examples)
+        self.assertEqual([example.number for example, _ in ranked], [1, 3])
+        self.assertEqual(ranked[0][1], ranked[1][1])
+
+    def test_examples_with_the_same_start_state_are_excluded(self):
+        examples = agent.load_examples()
+        example_7 = next(example for example in examples if example.number == 7)
+        ranked = agent.retrieve(example_7.state, examples)
+        self.assertNotIn(7, [example.number for example, _ in ranked])
+        self.assertEqual(len(ranked), 2)
+        self.assertLessEqual(ranked[0][1], 16)
+
+    def test_fewer_than_two_eligible_examples(self):
+        same = agent.Example(1, self.QUERY, "U", cube.apply_move(self.QUERY, "U"))
+        self.assertEqual(agent.retrieve(self.QUERY, [same]), [])
+        other = agent.Example(2, cube.SOLVED, "U", cube.apply_move(cube.SOLVED, "U"))
+        self.assertEqual([example.number for example, _ in
+                          agent.retrieve(self.QUERY, [same, other])], [2])
+
+
 class StateFormatTests(unittest.TestCase):
     def test_solved_state_has_six_faces_of_four(self):
         self.assertEqual(len(cube.SOLVED), 24)
