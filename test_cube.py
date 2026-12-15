@@ -1306,6 +1306,44 @@ class TerminalColorTests(unittest.TestCase):
         self.assertNotIn("\033[", plain)
 
 
+class TwoCubeDrawingTests(unittest.TestCase):
+    CURRENT = "WGBYORORYGYGGWYBORORWBWB"
+
+    def test_wide_terminal_shows_both_cubes_side_by_side(self):
+        text = cuboeval.render_pair(cube.SOLVED, self.CURRENT, color=False, width=80)
+        lines = text.splitlines()
+        left = cuboeval.render_cube(cube.SOLVED).splitlines()
+        right = cuboeval.render_cube(self.CURRENT).splitlines()
+        self.assertEqual(len(lines), 10)
+        self.assertIn("inicial", lines[0])
+        self.assertIn("atual", lines[0])
+        self.assertLess(lines[0].index("inicial"), lines[0].index("atual"))
+        box = max(len(line) for line in left + right)
+        for index, (left_line, right_line) in enumerate(zip(left, right), start=1):
+            self.assertEqual(len(lines[index]),
+                             box + cuboeval.PAIR_GAP + len(right_line))
+            self.assertTrue(lines[index].startswith(left_line.rstrip().ljust(box)))
+            self.assertTrue(lines[index].endswith(right_line))
+        self.assertNotEqual(left, right)
+
+    def test_narrow_terminal_stacks_the_cubes(self):
+        text = cuboeval.render_pair(cube.SOLVED, self.CURRENT, color=False, width=30)
+        lines = text.splitlines()
+        left = cuboeval.render_cube(cube.SOLVED).splitlines()
+        right = cuboeval.render_cube(self.CURRENT).splitlines()
+        self.assertEqual(len(lines), 20)
+        self.assertEqual(lines[0], "inicial")
+        self.assertEqual(lines[1:10], left)
+        self.assertEqual(lines[10], "atual")
+        self.assertEqual(lines[11:20], right)
+
+    def test_colored_pair_keeps_the_same_display_width(self):
+        text = cuboeval.render_pair(cube.SOLVED, self.CURRENT, color=True, width=80)
+        for line in text.splitlines():
+            self.assertLessEqual(cuboeval.visible_width(line), 20 + 4 + 20)
+        self.assertIn("\033[", text)
+
+
 class StateFormatTests(unittest.TestCase):
     def test_solved_state_has_six_faces_of_four(self):
         self.assertEqual(len(cube.SOLVED), 24)

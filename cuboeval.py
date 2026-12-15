@@ -1,6 +1,8 @@
 """Menu, desenho do cubo, argumentos, avaliação e saída."""
 
 import os
+import re
+import shutil
 import sys
 
 import agent
@@ -8,6 +10,8 @@ import cube
 
 DASH = "—"
 CELL_WIDTH = 5
+PAIR_GAP = 4
+ANSI_PATTERN = re.compile(r"\x1b\[[0-9;]*m")
 RESET = "\033[0m"
 COLOR_CODES = {
     "W": "\033[97m",
@@ -59,6 +63,51 @@ def draw_cube(state, color=None, stream=None, env=None):
         return render_cube(state)
     _enable_windows_ansi()
     return render_cube(state, token=color_token)
+
+
+def visible_width(text):
+    return len(ANSI_PATTERN.sub("", text))
+
+
+def _pad_to(text, width):
+    return text + " " * max(0, width - visible_width(text))
+
+
+def _center(text, width):
+    spare = max(0, width - len(text))
+    left = spare // 2
+    return " " * left + text + " " * (spare - left)
+
+
+def terminal_width(stream=None):
+    try:
+        return shutil.get_terminal_size(fallback=(80, 24)).columns
+    except (OSError, ValueError):
+        return 80
+
+
+def render_pair(initial, current, color=False, width=None):
+    """Cubo inicial e atual lado a lado, ou empilhados se a tela for estreita."""
+    if width is None:
+        width = terminal_width()
+    left = draw_cube(initial, color=color).splitlines()
+    right = draw_cube(current, color=color).splitlines()
+    box_width = max(visible_width(line) for line in left + right)
+    needed = box_width * 2 + PAIR_GAP
+    if width < needed:
+        return "\n".join(["inicial"] + left + ["atual"] + right)
+    lines = [_center("inicial", box_width) + " " * PAIR_GAP + _center("atual", box_width)]
+    for left_line, right_line in zip(left, right):
+        lines.append(_pad_to(left_line, box_width) + " " * PAIR_GAP + right_line)
+    return "\n".join(lines)
+
+
+def draw_pair(initial, current, color=None, stream=None, env=None, width=None):
+    if color is None:
+        color = use_color(stream, env)
+    if color:
+        _enable_windows_ansi()
+    return render_pair(initial, current, color=color, width=width)
 
 
 def _face(clean, face):
