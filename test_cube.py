@@ -3,6 +3,40 @@ import unittest
 import cube
 
 
+INVERSE = {"U": "U'", "U'": "U", "U2": "U2",
+           "R": "R'", "R'": "R", "R2": "R2",
+           "F": "F'", "F'": "F", "F2": "F2"}
+
+
+class MoveAlgebraTests(unittest.TestCase):
+    MIXED = "WGBYORORYGYGGWYBORORWBWB"
+
+    def test_four_turns_restore_every_sticker(self):
+        for move in cube.MOVES:
+            state = self.MIXED
+            for _ in range(4):
+                state = cube.apply_move(state, move)
+            self.assertEqual(state, self.MIXED, move)
+
+    def test_move_followed_by_its_inverse_restores_state(self):
+        for move in cube.MOVES:
+            state = cube.apply_move(self.MIXED, move)
+            self.assertEqual(cube.apply_move(state, INVERSE[move]), self.MIXED, move)
+
+    def test_moves_preserve_four_stickers_of_each_color(self):
+        for move in cube.MOVES:
+            after = cube.apply_move(self.MIXED, move)
+            self.assertEqual(len(after), 24)
+            for color in cube.COLORS:
+                self.assertEqual(after.count(color), 4, (move, color))
+
+    def test_unknown_move_and_bad_state_are_rejected(self):
+        with self.assertRaises(ValueError):
+            cube.apply_move(self.MIXED, "B")
+        with self.assertRaises(ValueError):
+            cube.apply_move("curto", "U")
+
+
 class StateFormatTests(unittest.TestCase):
     def test_solved_state_has_six_faces_of_four(self):
         self.assertEqual(len(cube.SOLVED), 24)
