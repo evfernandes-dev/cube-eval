@@ -897,6 +897,109 @@ class BenchmarkRunnerTests(unittest.TestCase):
                                     ask=lambda *args, **kwargs: "?")
 
 
+class BenchmarkResumeTests(unittest.TestCase):
+    INFO = {"model": "qwen2.5:3b", "model_version": "sha256:abc",
+            "ollama_version": "0.40.22"}
+
+    def test_full_batch_has_all_120_unique_combinations(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "results.jsonl"
+            result = agent.run_benchmark(path, seed=42, info=self.INFO,
+                                         ask=lambda *args, **kwargs: "?")
+            records = result["records"]
+            keys = {agent.record_key(record) for record in records}
+            cases = agent.benchmark_cases(seed=42)
+            expected = {(case["case_id"], rag, round(float(temperature), 6))
+                        for case in cases for rag, temperature in agent.CONDITIONS}
+            self.assertEqual(len(records), 120)
+            self.assertEqual(keys, expected)
+            self.assertEqual(len(keys), 120)
+
+    def test_same_case_and_step_share_seeds_between_conditions(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "results.jsonl"
+            result = agent.run_benchmark(path, seed=42, info=self.INFO,
+                                         ask=lambda *args, **kwargs: "?")
+            by_case = {}
+            for record in result["records"]:
+                by_case.setdefault(record["case_id"], []).append(record)
+            for case_id, records in by_case.items():
+                self.assertEqual(len(records), 6)
+                seeds = {tuple(record["seeds"]) for record in records}
+                self.assertEqual(len(seeds), 1)
+                case_index = int(case_id.split("-")[1]) - 1
+                self.assertEqual(seeds.pop(), (42 + case_index * 100 + 1,))
+
+    def test_resume_on_complete_file_does_nothing_and_stays_unique(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "results.jsonl"
+            agent.run_benchmark(path, seed=42, info=self.INFO,
+                                ask=lambda *args, **kwargs: "?")
+            before = path.read_text(encoding="utf-8")
+
+            def must_not_ask(*args, **kwargs):
+                raise AssertionError("não deveria chamar o modelo")
+
+            events = []
+            result = agent.run_benchmark(
+                path, seed=42, resume=True, info=self.INFO,
+                ask=must_not_ask,
+                progress=lambda *args: events.append(args))
+            self.assertEqual(result["done"], 120)
+            self.assertEqual(events, [])
+            self.assertEqual(path.read_text(encoding="utf-8"), before)
+
+    def test_resume_from_partial_file_completes_without_duplicates(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "results.jsonl"
+            agent.run_benchmark(path, seed=42, info=self.INFO,
+                                ask=lambda *args, **kwargs: "?")
+            lines = path.read_text(encoding="utf-8").splitlines()
+            path.write_text("\n".join(lines[:17]) + "\n", encoding="utf-8")
+            result = agent.run_benchmark(path, seed=42, resume=True,
+                                         info=self.INFO,
+                                         ask=lambda *args, **kwargs: "?")
+            records = agent.load_records(path)
+            self.assertEqual(len(records), 120)
+            self.assertEqual(result["done"], 120)
+            keys = [agent.record_key(record) for record in records]
+            self.assertEqual(len(keys), len(set(keys)))
+
+    def test_resume_refuses_mixed_or_duplicated_records(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "results.jsonl"
+            first = agent.run_benchmark(path, seed=42, info=self.INFO,
+                                        ask=lambda *args, **kwargs: "?")
+            good = first["records"][0]
+            bad_cases = [
+                dict(good, model_version="outro-modelo"),
+                dict(good, seed=7),
+                dict(good, cases_sha256="outro"),
+                dict(good, temperature=0.75),
+                dict(good, difficulty=3),
+                dict(good, initial_state=cube.SOLVED),
+                dict(good, limit=9),
+            ]
+            for bad in bad_cases:
+                path.write_text(json.dumps(bad) + "\n", encoding="utf-8")
+                with self.assertRaises(ValueError, msg=str(bad.get("temperature"))):
+                    agent.run_benchmark(path, seed=42, resume=True,
+                                        info=self.INFO,
+                                        ask=lambda *args, **kwargs: "?")
+                self.assertEqual(len(agent.load_records(path)), 1)
+            duplicate = json.dumps(good) + "\n" + json.dumps(good) + "\n"
+            path.write_text(duplicate, encoding="utf-8")
+            with self.assertRaises(ValueError):
+                agent.run_benchmark(path, seed=42, resume=True,
+                                    info=self.INFO,
+                                    ask=lambda *args, **kwargs: "?")
+
+
 class StateFormatTests(unittest.TestCase):
     def test_solved_state_has_six_faces_of_four(self):
         self.assertEqual(len(cube.SOLVED), 24)
