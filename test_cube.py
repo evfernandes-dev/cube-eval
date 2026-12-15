@@ -1,4 +1,4 @@
-import io
+﻿import io
 import json
 import re
 import unittest
@@ -497,6 +497,54 @@ class OllamaErrorTests(unittest.TestCase):
             with mock.patch("agent.urllib.request.urlopen", return_value=response):
                 with self.assertRaises(agent.OllamaResponseError):
                     agent.chat("oi", 0.0, 1)
+
+
+class AgentStepTests(unittest.TestCase):
+    STATE = "WWYYORORGGGGWWYYORORBBBB"
+
+    def test_valid_step_applies_only_the_returned_move(self):
+        seen = {}
+
+        def fake_ask(prompt, temperature, seed, model, timeout):
+            seen.update(prompt=prompt, temperature=temperature, seed=seed,
+                        model=model, timeout=timeout)
+            return "  R' \n"
+
+        result = agent.step(self.STATE, 0.5, 42, ask=fake_ask)
+        self.assertEqual(result["move"], "R'")
+        self.assertEqual(result["state"], cube.apply_move(self.STATE, "R'"))
+        self.assertEqual(seen["temperature"], 0.5)
+        self.assertEqual(seen["seed"], 42)
+        self.assertEqual(seen["model"], "qwen2.5:3b")
+        self.assertEqual(seen["timeout"], agent.CHAT_TIMEOUT)
+        self.assertIn(cube.group_state(self.STATE), seen["prompt"])
+
+    def test_invalid_reply_never_reaches_the_cube(self):
+        with mock.patch("agent.cube.apply_move", wraps=cube.apply_move) as apply_mock:
+            with self.assertRaises(agent.InvalidMove):
+                agent.step(self.STATE, 0.0, 1,
+                           ask=lambda *args, **kwargs: "acho que R'")
+        apply_mock.assert_not_called()
+
+    def test_service_failure_is_not_an_invalid_move(self):
+        def broken(*args, **kwargs):
+            raise agent.OllamaConnectionError("fora do ar")
+        with self.assertRaises(agent.OllamaConnectionError) as caught:
+            agent.step(self.STATE, 0.0, 1, ask=broken)
+        self.assertNotIsInstance(caught.exception, agent.InvalidMove)
+
+    def test_step_uses_rag_examples_only_when_given(self):
+        captured = []
+
+        def fake_ask(prompt, **kwargs):
+            captured.append(prompt)
+            return "U"
+
+        agent.step(self.STATE, 0.0, 1, ask=fake_ask)
+        retrieved = agent.retrieve(self.STATE, agent.load_examples())
+        agent.step(self.STATE, 0.0, 1, retrieved=retrieved, ask=fake_ask)
+        self.assertNotIn("Example ", captured[0])
+        self.assertEqual(captured[1].count("Example "), 2)
 
 
 class StateFormatTests(unittest.TestCase):

@@ -177,6 +177,20 @@ def chat(content, temperature, seed, timeout=CHAT_TIMEOUT,
     return answer
 
 
+def step(state, temperature, seed, retrieved=(), ask=None, model=MODEL,
+         timeout=CHAT_TIMEOUT):
+    """Pede um giro, valida a resposta e só então aplica a permutação."""
+    clean = cube.validate_state(state)
+    asker = ask or chat
+    prompt = build_prompt(clean, retrieved)
+    reply = asker(prompt, temperature=temperature, seed=seed, model=model,
+                  timeout=timeout)
+    move = parse_move_reply(reply)
+    new_state = cube.apply_move(clean, move)
+    return {"move": move, "state": new_state, "reply": reply, "prompt": prompt,
+            "seed": seed}
+
+
 def base_prompt(state):
     """Prompt fixo: objetivo, notação, estado atual e lista de giros."""
     clean = cube.validate_state(state)
