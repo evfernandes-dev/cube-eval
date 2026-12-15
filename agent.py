@@ -2,6 +2,7 @@
 
 import json
 import re
+import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -122,6 +123,22 @@ def retrieve(state, examples, k=2):
     return scored[:k]
 
 
+class OllamaError(Exception):
+    """Falha do serviço local; indisponibilidade não é derrota do modelo."""
+
+
+class OllamaConnectionError(OllamaError):
+    """O servidor local não respondeu."""
+
+
+class OllamaModelError(OllamaError):
+    """O modelo pedido não está disponível no Ollama."""
+
+
+class OllamaResponseError(OllamaError):
+    """O serviço respondeu algo que não é uma mensagem de chat válida."""
+
+
 def chat(content, temperature, seed, timeout=CHAT_TIMEOUT,
          host=OLLAMA_HOST, model=MODEL):
     """Chamada local POST /api/chat com stream=false, temperatura e semente."""
@@ -136,9 +153,28 @@ def chat(content, temperature, seed, timeout=CHAT_TIMEOUT,
         data=json.dumps(payload).encode("utf-8"),
         headers={"Content-Type": "application/json"},
     )
-    with urllib.request.urlopen(request, timeout=timeout) as response:
-        data = json.loads(response.read().decode("utf-8"))
-    return data["message"]["content"]
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            raw = response.read()
+    except urllib.error.HTTPError as error:
+        body = error.read().decode("utf-8", "replace")[:300]
+        if error.code == 404 or "not found" in body.lower():
+            raise OllamaModelError(
+                f"modelo {model!r} indisponível no Ollama ({host})") from error
+        raise OllamaError(f"Ollama respondeu HTTP {error.code}: {body}") from error
+    except (urllib.error.URLError, OSError) as error:
+        reason = getattr(error, "reason", error)
+        raise OllamaConnectionError(
+            f"não consegui conectar ao Ollama em {host}: {reason}") from error
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise OllamaResponseError("o Ollama devolveu JSON inválido") from error
+    message = data.get("message") if isinstance(data, dict) else None
+    answer = message.get("content") if isinstance(message, dict) else None
+    if not isinstance(answer, str):
+        raise OllamaResponseError("resposta do Ollama sem message.content")
+    return answer
 
 
 def base_prompt(state):

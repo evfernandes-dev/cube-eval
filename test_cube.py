@@ -1,8 +1,10 @@
+import io
 import json
 import re
 import unittest
 from pathlib import Path
 from unittest import mock
+from urllib.error import HTTPError, URLError
 
 import agent
 import cube
@@ -451,6 +453,50 @@ class OllamaClientTests(unittest.TestCase):
         self.assertEqual(agent.MODEL, "qwen2.5:3b")
         self.assertEqual(agent.OLLAMA_HOST, "http://localhost:11434")
         self.assertGreater(agent.CHAT_TIMEOUT, 0)
+
+
+class OllamaErrorTests(unittest.TestCase):
+    def test_error_classes_are_separate_from_invalid_model_replies(self):
+        for cls in (agent.OllamaConnectionError, agent.OllamaModelError,
+                    agent.OllamaResponseError):
+            self.assertTrue(issubclass(cls, agent.OllamaError))
+            self.assertFalse(issubclass(cls, agent.InvalidMove))
+
+    def test_connection_failure(self):
+        for error in (URLError("recusou"), ConnectionRefusedError("fora do ar"),
+                      TimeoutError("demorou")):
+            with mock.patch("agent.urllib.request.urlopen", side_effect=error):
+                with self.assertRaises(agent.OllamaConnectionError):
+                    agent.chat("oi", 0.0, 1, timeout=1)
+
+    def test_missing_model_404(self):
+        http_error = HTTPError(
+            "http://localhost:11434/api/chat", 404, "Not Found", None,
+            io.BytesIO(b'{"error":"model \'qwen2.5:3b\' not found"}'))
+        with mock.patch("agent.urllib.request.urlopen", side_effect=http_error):
+            with self.assertRaises(agent.OllamaModelError):
+                agent.chat("oi", 0.0, 1)
+
+    def test_other_http_error_is_not_model_missing(self):
+        http_error = HTTPError(
+            "http://localhost:11434/api/chat", 500, "Erro", None,
+            io.BytesIO(b"falha interna"))
+        with mock.patch("agent.urllib.request.urlopen", side_effect=http_error):
+            with self.assertRaises(agent.OllamaError) as caught:
+                agent.chat("oi", 0.0, 1)
+        self.assertNotIsInstance(caught.exception, agent.OllamaModelError)
+        self.assertIn("500", str(caught.exception))
+
+    def test_invalid_service_response(self):
+        bad_payloads = [b"nao e json", b"[]", b"{}",
+                        b'{"message": {"content": null}}',
+                        b'{"message": "R"}']
+        for payload in bad_payloads:
+            response = FakeResponse(None)
+            response.payload = payload
+            with mock.patch("agent.urllib.request.urlopen", return_value=response):
+                with self.assertRaises(agent.OllamaResponseError):
+                    agent.chat("oi", 0.0, 1)
 
 
 class StateFormatTests(unittest.TestCase):
