@@ -226,6 +226,8 @@ def play_game(initial_state, temperature, seed=0, rag=False, examples=None,
     state = initial
     moves = []
     states = [initial]
+    visited = {initial}
+    repetitions = 0
     seeds = []
     retrievals = []
     error = None
@@ -246,6 +248,10 @@ def play_game(initial_state, temperature, seed=0, rag=False, examples=None,
         state = result["state"]
         moves.append(result["move"])
         states.append(state)
+        if state in visited:
+            repetitions += 1
+        else:
+            visited.add(state)
         if cube.is_solved(state):
             status = "solved"
             break
@@ -259,6 +265,7 @@ def play_game(initial_state, temperature, seed=0, rag=False, examples=None,
         "states": states,
         "status": status,
         "total_moves": len(moves),
+        "repetitions": repetitions,
         "seeds": seeds,
         "retrievals": retrievals,
         "error": error,

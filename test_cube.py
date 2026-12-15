@@ -586,6 +586,28 @@ class GameLoopTests(unittest.TestCase):
         self.assertEqual(result["states"][0], initial)
         self.assertEqual(calls, [43 + index for index in range(8)])
 
+    def test_repeated_states_are_counted_without_stopping_the_game(self):
+        initial = cube.apply_move(cube.apply_move(cube.SOLVED, "U"), "R")
+        replies = iter(["R'", "R", "R'", "R"])
+
+        def fake_ask(prompt, **kwargs):
+            return next(replies)
+
+        result = agent.play_game(initial, 0.0, seed=1, ask=fake_ask, max_moves=4)
+        self.assertEqual(result["status"], "move_limit")
+        self.assertEqual(result["total_moves"], 4)
+        self.assertEqual(result["moves"], ["R'", "R", "R'", "R"])
+        self.assertEqual(result["repetitions"], 3)
+        self.assertEqual(result["states"][0], result["states"][2])
+        self.assertEqual(result["states"][1], result["states"][3])
+
+    def test_first_move_to_a_fresh_state_is_not_a_repetition(self):
+        initial = cube.apply_move(cube.apply_move(cube.SOLVED, "U"), "R")
+        result = agent.play_game(initial, 0.0, seed=1,
+                                 ask=lambda *args, **kwargs: "U", max_moves=1)
+        self.assertEqual(result["repetitions"], 0)
+        self.assertEqual(result["total_moves"], 1)
+
     def test_seed_repeats_for_same_case_and_step_across_conditions(self):
         initial = cube.apply_move(cube.SOLVED, "U")
         no_rag = agent.play_game(initial, 0.0, seed=42, rag=False,
