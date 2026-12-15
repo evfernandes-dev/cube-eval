@@ -1224,6 +1224,47 @@ class DenominatorTests(unittest.TestCase):
             self.assertTrue(missing)
 
 
+class PlainCubeDrawingTests(unittest.TestCase):
+    def test_solved_cube_is_a_cross_of_six_faces(self):
+        expected = "\n".join([
+            "      U",
+            "     W W",
+            "     W W",
+            " L    F    R    B",
+            "O O  G G  R R  B B",
+            "O O  G G  R R  B B",
+            "      D",
+            "     Y Y",
+            "     Y Y",
+        ])
+        self.assertEqual(cuboeval.render_cube(cube.SOLVED), expected)
+
+    def test_labels_and_sticker_columns_stay_aligned(self):
+        lines = cuboeval.render_cube(cube.SOLVED).splitlines()
+        self.assertEqual(len(lines), 9)
+        self.assertEqual(lines[0][6], "U")
+        self.assertEqual(lines[6][6], "D")
+        for index, letter in zip((1, 6, 11, 16), "LFRB"):
+            self.assertEqual(lines[3][index], letter)
+        for index in (0, 2, 5, 7, 10, 12, 15, 17):
+            self.assertEqual(lines[4][index] not in " ", True)
+            self.assertEqual(lines[5][index] not in " ", True)
+
+    def test_faces_are_read_from_the_right_slots(self):
+        query = "WWYY OROR GGGG WWYY OROR BBBB"
+        lines = cuboeval.render_cube(query).splitlines()
+        self.assertEqual(lines[1], "     W W")
+        self.assertEqual(lines[2], "     Y Y")
+        self.assertEqual(lines[4], "O R  G G  O R  B B")
+        self.assertEqual(lines[5], "O R  G G  O R  B B")
+        self.assertEqual(lines[7], "     W W")
+        self.assertEqual(lines[8], "     Y Y")
+
+    def test_invalid_state_is_rejected(self):
+        with self.assertRaises(ValueError):
+            cuboeval.render_cube("curto")
+
+
 class StateFormatTests(unittest.TestCase):
     def test_solved_state_has_six_faces_of_four(self):
         self.assertEqual(len(cube.SOLVED), 24)

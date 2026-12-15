@@ -1,8 +1,42 @@
 """Menu, desenho do cubo, argumentos, avaliação e saída."""
 
 import agent
+import cube
 
 DASH = "—"
+CELL_WIDTH = 5
+
+
+def _face(clean, face):
+    start = cube.FACES.index(face) * 4
+    return clean[start:start + 4]
+
+
+def _face_row(clean, face, row, token):
+    chunk = _face(clean, face)
+    return token(chunk[row * 2]) + token(chunk[row * 2 + 1])
+
+
+def render_cube(state, token=None):
+    """Desenha as seis faces em cruz; cada face tem 2 linhas de 2 adesivos."""
+    clean = cube.validate_state(state)
+    if token is None:
+        token = lambda color: color + " "
+    top = [" " * 6 + "U"]
+    for row in range(2):
+        top.append(" " * CELL_WIDTH + _face_row(clean, "U", row, token))
+    labels = " L    F    R    B"
+    middle = []
+    for row in range(2):
+        cells = [_face_row(clean, face, row, token) for face in "LFRB"]
+        middle.append(" ".join(cells))
+    bottom = [" " * 6 + "D"]
+    for row in range(2):
+        bottom.append(" " * CELL_WIDTH + _face_row(clean, "D", row, token))
+    lines = top + [labels] + middle + bottom
+    if token("W") == "W ":
+        lines = [line.rstrip(" ") for line in lines]
+    return "\n".join(lines)
 
 
 def mean(values):
