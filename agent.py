@@ -212,6 +212,10 @@ def base_prompt(state):
 class InvalidMove(ValueError):
     """O texto do modelo não é exatamente um giro válido."""
 
+    def __init__(self, message, reply=None):
+        super().__init__(message)
+        self.reply = reply
+
 
 def step_seed(base_seed, case_index, step_number):
     """Mesma semente para o mesmo caso e passo em qualquer condição."""
@@ -219,13 +223,14 @@ def step_seed(base_seed, case_index, step_number):
 
 
 def play_game(initial_state, temperature, seed=0, rag=False, examples=None,
-              ask=None, max_moves=MAX_MOVES, case_index=0):
+              ask=None, max_moves=MAX_MOVES, case_index=0, difficulty=None):
     """Joga até resolver, receber resposta inválida ou atingir o limite."""
     initial = cube.validate_state(initial_state)
     example_list = list(examples or [])
     state = initial
     moves = []
     states = [initial]
+    history = []
     visited = {initial}
     repetitions = 0
     seeds = []
@@ -235,26 +240,42 @@ def play_game(initial_state, temperature, seed=0, rag=False, examples=None,
     for step_number in range(1, max_moves + 1):
         retrieved = retrieve(state, example_list) if rag else []
         current_seed = step_seed(seed, case_index, step_number)
+        step_retrieval = [{"number": example.number, "score": int(score)}
+                          for example, score in retrieved]
         seeds.append(current_seed)
-        retrievals.append([{"number": example.number, "score": int(score)}
-                           for example, score in retrieved])
+        retrievals.append(step_retrieval)
+        entry = {"step": step_number, "seed": current_seed, "state": state,
+                 "retrieved": step_retrieval}
         try:
             result = step(state, temperature, current_seed, retrieved=retrieved,
                           ask=ask)
         except InvalidMove as exc:
+            entry.update({"valid": False, "reply": exc.reply, "move": None,
+                          "next_state": None, "repeated": False,
+                          "error": str(exc)})
+            history.append(entry)
             status = "invalid_response"
             error = str(exc)
             break
-        state = result["state"]
+        new_state = result["state"]
+        repeated = new_state in visited
+        entry.update({"valid": True, "reply": result["reply"],
+                      "move": result["move"], "next_state": new_state,
+                      "repeated": repeated, "error": None})
+        history.append(entry)
+        state = new_state
         moves.append(result["move"])
         states.append(state)
-        if state in visited:
+        if repeated:
             repetitions += 1
         else:
             visited.add(state)
         if cube.is_solved(state):
             status = "solved"
             break
+    extra_moves = None
+    if status == "solved" and difficulty is not None:
+        extra_moves = len(moves) - difficulty
     return {
         "initial_state": initial,
         "temperature": temperature,
@@ -263,9 +284,11 @@ def play_game(initial_state, temperature, seed=0, rag=False, examples=None,
         "model": MODEL,
         "moves": moves,
         "states": states,
+        "history": history,
         "status": status,
         "total_moves": len(moves),
         "repetitions": repetitions,
+        "extra_moves": extra_moves,
         "seeds": seeds,
         "retrievals": retrievals,
         "error": error,
@@ -275,10 +298,10 @@ def play_game(initial_state, temperature, seed=0, rag=False, examples=None,
 def parse_move_reply(content):
     """Remove só espaços das pontas e aceita um único token de giro."""
     if not isinstance(content, str):
-        raise InvalidMove("resposta inválida")
+        raise InvalidMove("resposta inválida", reply=content)
     token = content.strip()
     if token not in cube.MOVES:
-        raise InvalidMove(f"resposta inválida: {content!r}")
+        raise InvalidMove(f"resposta inválida: {content!r}", reply=content)
     return token
 
 

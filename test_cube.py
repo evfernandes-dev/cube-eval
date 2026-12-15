@@ -639,6 +639,58 @@ class GameLoopTests(unittest.TestCase):
         self.assertNotEqual(result["states"][-1], cube.SOLVED)
         self.assertEqual(result["repetitions"], 5)
 
+    def test_history_and_extra_moves_are_recorded(self):
+        initial = cube.apply_move(cube.apply_move(cube.SOLVED, "U"), "R")
+        replies = iter(["R'", "R", "R'", "U'"])
+        result = agent.play_game(
+            initial, 0.0, seed=1, difficulty=2,
+            ask=lambda *args, **kwargs: next(replies))
+        self.assertEqual(result["extra_moves"], 2)
+        self.assertEqual(len(result["history"]), 4)
+        for index, entry in enumerate(result["history"], start=1):
+            self.assertEqual(entry["step"], index)
+            self.assertEqual(entry["seed"], 1 + index)
+            self.assertEqual(entry["state"], result["states"][index - 1])
+            self.assertEqual(entry["next_state"], result["states"][index])
+            self.assertTrue(entry["valid"])
+            self.assertIsNone(entry["error"])
+            self.assertIn("retrieved", entry)
+        self.assertEqual([entry["move"] for entry in result["history"]],
+                         ["R'", "R", "R'", "U'"])
+        self.assertEqual([entry["reply"] for entry in result["history"]],
+                         ["R'", "R", "R'", "U'"])
+        self.assertEqual([entry["repeated"] for entry in result["history"]],
+                         [False, True, True, False])
+
+    def test_history_includes_invalid_attempt_and_no_extra_cost(self):
+        initial = cube.apply_move(cube.apply_move(cube.SOLVED, "U"), "R")
+        replies = iter(["U", "R'."])
+        result = agent.play_game(
+            initial, 0.0, seed=1, difficulty=3,
+            ask=lambda *args, **kwargs: next(replies))
+        self.assertEqual(result["status"], "invalid_response")
+        self.assertIsNone(result["extra_moves"])
+        self.assertEqual(result["total_moves"], 1)
+        self.assertEqual(len(result["history"]), 2)
+        last = result["history"][-1]
+        self.assertFalse(last["valid"])
+        self.assertIsNone(last["move"])
+        self.assertEqual(last["reply"], "R'.")
+        self.assertIn("R'", last["error"])
+
+    def test_extra_moves_stays_empty_without_difficulty_or_win(self):
+        initial = cube.apply_move(cube.apply_move(cube.SOLVED, "U"), "R")
+        replies = iter(["R'", "U'"])
+        solved = agent.play_game(initial, 0.0, seed=1,
+                                 ask=lambda *args, **kwargs: next(replies))
+        self.assertEqual(solved["status"], "solved")
+        self.assertEqual(solved["total_moves"], 2)
+        self.assertIsNone(solved["extra_moves"])
+        result = agent.play_game(initial, 0.0, seed=1, difficulty=2,
+                                 ask=lambda *args, **kwargs: "U")
+        self.assertEqual(result["status"], "move_limit")
+        self.assertIsNone(result["extra_moves"])
+
     def test_seed_repeats_for_same_case_and_step_across_conditions(self):
         initial = cube.apply_move(cube.SOLVED, "U")
         no_rag = agent.play_game(initial, 0.0, seed=42, rag=False,
