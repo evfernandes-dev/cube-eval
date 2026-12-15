@@ -1,6 +1,10 @@
+import re
 import unittest
+from pathlib import Path
 
 import cube
+
+ROOT = Path(__file__).resolve().parent
 
 
 INVERSE = {"U": "U'", "U'": "U", "U2": "U2",
@@ -67,6 +71,42 @@ class BreadthFirstTests(unittest.TestCase):
 
     def test_depth_zero_is_only_the_solved_cube(self):
         self.assertEqual(cube.bfs_distances(0), {cube.SOLVED: 0})
+
+
+class RagDocumentTests(unittest.TestCase):
+    EXAMPLE_PATTERN = (r"### Example (\d+)\s+"
+                       r"- State \(U R F D L B\): `([^`]+)`\s+"
+                       r"- Move: `([^`]+)`\s+"
+                       r"- After: `([^`]+)`")
+
+    def documented_examples(self):
+        text = (ROOT / "RAG.md").read_text(encoding="utf-8")
+        section = text.split("## Retrieval examples", 1)[1]
+        return re.findall(self.EXAMPLE_PATTERN, section)
+
+    def test_nine_pairs_are_valid_and_each_move_matches_after(self):
+        examples = self.documented_examples()
+        self.assertEqual([int(number) for number, _, _, _ in examples],
+                         list(range(1, 10)))
+        for number, state, move, after in examples:
+            self.assertIn(move, cube.MOVES, number)
+            self.assertEqual(cube.validate_state(state), "".join(state.split()))
+            self.assertEqual(cube.apply_move(state, move),
+                             cube.validate_state(after), number)
+
+    def test_example_4_illustrates_the_front_rotation(self):
+        examples = {int(number): (state, move, after)
+                    for number, state, move, after in self.documented_examples()}
+        state, move, after = examples[4]
+        self.assertEqual(move, "F")
+        self.assertEqual(cube.validate_state(state)[8:12], "OYOG")
+        self.assertEqual(cube.validate_state(after)[8:12], "OOGY")
+
+    def test_reference_solution_and_calculations_stay_outside_retrieval(self):
+        text = (ROOT / "RAG.md").read_text(encoding="utf-8")
+        before, retrieval = text.split("## Retrieval examples", 1)
+        self.assertNotIn("### Example", before)
+        self.assertEqual(retrieval.count("### Example"), 9)
 
 
 class StateFormatTests(unittest.TestCase):
