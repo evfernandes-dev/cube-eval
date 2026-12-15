@@ -183,6 +183,40 @@ class CornerTests(unittest.TestCase):
                     self.assertEqual(identity, "".join(sorted(colors)))
 
 
+class SimilarityTests(unittest.TestCase):
+    QUERY = "WWYYORORGGGGWWYYORORBBBB"
+
+    def examples(self):
+        text = (ROOT / "RAG.md").read_text(encoding="utf-8")
+        section = text.split("## Retrieval examples", 1)[1]
+        return [(int(number), state) for number, state, _, _ in
+                re.findall(RagDocumentTests.EXAMPLE_PATTERN, section)]
+
+    def test_corner_score_has_three_levels(self):
+        self.assertEqual(agent.corner_score("YGR", "YOG"), 0)
+        self.assertEqual(agent.corner_score("YGR", "RYG"), 1)
+        self.assertEqual(agent.corner_score("YGR", "YGR"), 2)
+
+    def test_worked_example_points_for_example_7(self):
+        example_7 = dict(self.examples())[7]
+        points = [agent.corner_score(a, b) for a, b in
+                  zip(agent.corner_colors(self.QUERY),
+                      agent.corner_colors(example_7))]
+        self.assertEqual(points, [0, 1, 2, 2, 0, 0, 2, 0])
+        self.assertEqual(sum(points), 7)
+
+    def test_nine_scores_match_the_document(self):
+        scores = [agent.similarity(self.QUERY, state)
+                  for _, state in self.examples()]
+        self.assertEqual(scores, [4, 4, 5, 2, 2, 3, 7, 4, 6])
+        self.assertEqual(max(scores), 7)
+        self.assertTrue(all(0 <= score <= 16 for score in scores))
+
+    def test_identical_states_score_sixteen(self):
+        self.assertEqual(agent.similarity(cube.SOLVED, cube.SOLVED), 16)
+        self.assertEqual(agent.similarity(self.QUERY, self.QUERY), 16)
+
+
 class StateFormatTests(unittest.TestCase):
     def test_solved_state_has_six_faces_of_four(self):
         self.assertEqual(len(cube.SOLVED), 24)

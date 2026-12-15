@@ -24,3 +24,16 @@ def corner_colors(state):
 def corner_pieces(state):
     """Identidade da peça (cores ordenadas) e ordem que define a orientação."""
     return tuple(("".join(sorted(colors)), colors) for colors in corner_colors(state))
+
+
+def corner_score(first, second):
+    """0 = peça diferente, 1 = mesma peça em outra ordem, 2 = igual."""
+    if set(first) != set(second):
+        return 0
+    return 2 if first == second else 1
+
+
+def similarity(state_a, state_b):
+    """Produto escalar dos one-hot por canto: oito cantos, máximo 16."""
+    return sum(corner_score(a, b)
+               for a, b in zip(corner_colors(state_a), corner_colors(state_b)))
