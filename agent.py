@@ -13,6 +13,7 @@ RAG_PATH = Path(__file__).resolve().with_name("RAG.md")
 OLLAMA_HOST = "http://localhost:11434"
 MODEL = "qwen2.5:3b"
 CHAT_TIMEOUT = 120.0
+MAX_MOVES = 8
 EXAMPLE_LINE = re.compile(r"^### Example (\d+)$")
 FIELD_LINES = {
     "state": re.compile(r"^- State \(U R F D L B\): `([^`]+)`$"),
@@ -210,6 +211,58 @@ def base_prompt(state):
 
 class InvalidMove(ValueError):
     """O texto do modelo não é exatamente um giro válido."""
+
+
+def step_seed(base_seed, case_index, step_number):
+    """Mesma semente para o mesmo caso e passo em qualquer condição."""
+    return base_seed + case_index * 100 + step_number
+
+
+def play_game(initial_state, temperature, seed=0, rag=False, examples=None,
+              ask=None, max_moves=MAX_MOVES, case_index=0):
+    """Joga até resolver, receber resposta inválida ou atingir o limite."""
+    initial = cube.validate_state(initial_state)
+    example_list = list(examples or [])
+    state = initial
+    moves = []
+    states = [initial]
+    seeds = []
+    retrievals = []
+    error = None
+    status = "move_limit"
+    for step_number in range(1, max_moves + 1):
+        retrieved = retrieve(state, example_list) if rag else []
+        current_seed = step_seed(seed, case_index, step_number)
+        seeds.append(current_seed)
+        retrievals.append([{"number": example.number, "score": int(score)}
+                           for example, score in retrieved])
+        try:
+            result = step(state, temperature, current_seed, retrieved=retrieved,
+                          ask=ask)
+        except InvalidMove as exc:
+            status = "invalid_response"
+            error = str(exc)
+            break
+        state = result["state"]
+        moves.append(result["move"])
+        states.append(state)
+        if cube.is_solved(state):
+            status = "solved"
+            break
+    return {
+        "initial_state": initial,
+        "temperature": temperature,
+        "seed": seed,
+        "rag": bool(rag),
+        "model": MODEL,
+        "moves": moves,
+        "states": states,
+        "status": status,
+        "total_moves": len(moves),
+        "seeds": seeds,
+        "retrievals": retrievals,
+        "error": error,
+    }
 
 
 def parse_move_reply(content):

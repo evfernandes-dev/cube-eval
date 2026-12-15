@@ -547,6 +547,59 @@ class AgentStepTests(unittest.TestCase):
         self.assertEqual(captured[1].count("Example "), 2)
 
 
+class GameLoopTests(unittest.TestCase):
+    def test_game_stops_when_solved(self):
+        initial = cube.apply_move(cube.SOLVED, "U")
+        result = agent.play_game(initial, 0.0, seed=10,
+                                 ask=lambda *args, **kwargs: "U'")
+        self.assertEqual(result["status"], "solved")
+        self.assertEqual(result["moves"], ["U'"])
+        self.assertEqual(result["states"], [initial, cube.SOLVED])
+        self.assertEqual(result["total_moves"], 1)
+        self.assertEqual(result["seeds"], [11])
+
+    def test_invalid_format_ends_game_without_counting_a_move(self):
+        initial = cube.apply_move(cube.SOLVED, "U")
+        result = agent.play_game(initial, 0.0, seed=10,
+                                 ask=lambda *args, **kwargs: "U' please")
+        self.assertEqual(result["status"], "invalid_response")
+        self.assertEqual(result["moves"], [])
+        self.assertEqual(result["states"], [initial])
+        self.assertEqual(result["total_moves"], 0)
+        self.assertEqual(len(result["seeds"]), 1)
+        self.assertIn("U' please", result["error"])
+
+    def test_eight_moves_without_solving_end_at_the_limit(self):
+        initial = cube.apply_move(cube.apply_move(cube.SOLVED, "U"), "R")
+        calls = []
+
+        def fake_ask(prompt, **kwargs):
+            calls.append(kwargs["seed"])
+            return "U"
+
+        result = agent.play_game(initial, 0.5, seed=42, ask=fake_ask)
+        self.assertEqual(result["status"], "move_limit")
+        self.assertEqual(result["total_moves"], 8)
+        self.assertEqual(len(result["moves"]), 8)
+        self.assertEqual(result["moves"], ["U"] * 8)
+        self.assertEqual(len(result["states"]), 9)
+        self.assertEqual(result["states"][0], initial)
+        self.assertEqual(calls, [43 + index for index in range(8)])
+
+    def test_seed_repeats_for_same_case_and_step_across_conditions(self):
+        initial = cube.apply_move(cube.SOLVED, "U")
+        no_rag = agent.play_game(initial, 0.0, seed=42, rag=False,
+                                 ask=lambda *args, **kwargs: "U'")
+        with_rag = agent.play_game(initial, 1.0, seed=42, rag=True,
+                                   examples=agent.load_examples(),
+                                   ask=lambda *args, **kwargs: "U'")
+        self.assertEqual(no_rag["seeds"], with_rag["seeds"])
+        self.assertEqual(no_rag["retrievals"], [[]])
+        self.assertEqual(len(with_rag["retrievals"][0]), 2)
+        self.assertTrue(all("number" in item and "score" in item
+                            for item in with_rag["retrievals"][0]))
+
+
 class StateFormatTests(unittest.TestCase):
     def test_solved_state_has_six_faces_of_four(self):
         self.assertEqual(len(cube.SOLVED), 24)
