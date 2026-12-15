@@ -1,6 +1,9 @@
 """Menu, desenho do cubo, argumentos, avaliação e saída."""
 
+import argparse
+import math
 import os
+import random
 import re
 import shutil
 import sys
@@ -264,6 +267,120 @@ def run_live_game(initial_state, temperature, seed=0, rag=False, examples=None,
         clean, temperature, seed=seed, rag=rag,
         examples=example_list if rag else None, ask=ask,
         case_index=case_index, difficulty=difficulty, on_step=on_step)
+
+
+def state_for_difficulty(difficulty, seed):
+    """Escolhe um cubo reproduzível com a distância mínima pedida (1 a 3)."""
+    distances = cube.bfs_distances(3)
+    pool = sorted(state for state, value in distances.items()
+                  if value == int(difficulty))
+    return random.Random(seed).choice(pool)
+
+
+def parse_temperature(text):
+    try:
+        value = float(str(text).strip().replace(",", "."))
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(
+            "temperatura deve ser um número entre 0 e 1") from error
+    if not math.isfinite(value) or not 0.0 <= value <= 1.0:
+        raise argparse.ArgumentTypeError(
+            "temperatura deve ficar entre 0 e 1")
+    return value
+
+
+def parse_seed(text):
+    try:
+        value = int(str(text).strip())
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("semente deve ser um inteiro") from error
+    if value < 0:
+        raise argparse.ArgumentTypeError("semente não pode ser negativa")
+    return value
+
+
+class _PortugueseHelpFormatter(argparse.HelpFormatter):
+    def _format_usage(self, usage, actions, groups, prefix):
+        if prefix is None:
+            prefix = "uso: "
+        return super()._format_usage(usage, actions, groups, prefix)
+
+
+class _PortugueseParser(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        self.exit(2, f"{self.prog}: erro: {message}\n")
+
+
+def build_parser():
+    parser = _PortugueseParser(
+        prog="cuboeval",
+        usage="cuboeval [opções]",
+        description="CUBO 2×2 · você escolhe, o Qwen joga. "
+                    "Sem argumentos abre o menu interativo.",
+        formatter_class=_PortugueseHelpFormatter,
+        add_help=False)
+    parser._optionals.title = "opções"
+    parser.add_argument("-h", "--help", action="help",
+                        help="mostra esta ajuda e sai")
+    parser.add_argument("--difficulty", type=int, choices=(1, 2, 3), default=2,
+                        help="distância mínima do cubo, de 1 a 3 (padrão: 2)")
+    parser.add_argument("--rag", choices=("on", "off"), default="on",
+                        help="exemplos recuperados ligados ou desligados (padrão: on)")
+    parser.add_argument("--temperature", type=parse_temperature, default=0.5,
+                        help="temperatura de 0 a 1; aceita 0,5 ou 0.5 (padrão: 0.5)")
+    parser.add_argument("--seed", type=parse_seed, default=42,
+                        help="semente base (padrão: 42)")
+    parser.add_argument("--attempts", type=int, choices=tuple(range(1, 6)), default=1,
+                        help="tentativas de 1 a 5 (padrão: 1)")
+    parser.add_argument("--benchmark", action="store_true",
+                        help="roda as 120 partidas pareadas do benchmark")
+    parser.add_argument("--resume", action="store_true",
+                        help="retoma o benchmark interrompido no arquivo --output")
+    parser.add_argument("--output", default="results.jsonl",
+                        help="saída JSONL local do benchmark (padrão: results.jsonl)")
+    return parser
+
+
+def execute_direct(args, ask=None, stream=None):
+    """Executa a partida direta com os argumentos já validados."""
+    stream = stream if stream is not None else sys.stdout
+    rag = args.rag == "on"
+    examples = agent.load_examples() if rag else None
+    initial = state_for_difficulty(args.difficulty, args.seed)
+    games = []
+    for attempt in range(args.attempts):
+        if args.attempts > 1:
+            print(f"tentativa {attempt + 1}/{args.attempts}", file=stream)
+        game = run_game_screen(
+            initial, args.temperature, seed=args.seed, rag=rag,
+            examples=examples, ask=ask, case_index=attempt,
+            difficulty=args.difficulty, model=agent.MODEL, stream=stream)
+        games.append(game)
+    return games
+
+
+def main(argv=None):
+    parser = build_parser()
+    raw_args = list(sys.argv[1:] if argv is None else argv)
+    args = parser.parse_args(raw_args)
+    if args.resume and not args.benchmark:
+        parser.error("--resume só pode ser usado com --benchmark")
+    if not raw_args:
+        parser.print_help()
+        return 0
+    if args.benchmark:
+        print("benchmark ainda não está ligado neste passo", file=sys.stderr)
+        return 2
+    try:
+        execute_direct(args)
+    except agent.OllamaError as exc:
+        print(f"falha do serviço: {exc}", file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        print("\ninterrompido.", file=sys.stderr)
+        return 130
+    return 0
 
 
 def _face(clean, face):

@@ -1505,6 +1505,130 @@ class FinalScreenTests(unittest.TestCase):
         self.assertNotIn("\033[2J", output)
 
 
+class CommandLineTests(unittest.TestCase):
+    def test_parser_accepts_the_documented_direct_forms(self):
+        parser = cuboeval.build_parser()
+        args = parser.parse_args(["--difficulty", "2", "--rag", "on",
+                                  "--temperature", "0,5", "--seed", "42"])
+        self.assertEqual(args.difficulty, 2)
+        self.assertEqual(args.rag, "on")
+        self.assertEqual(args.temperature, 0.5)
+        self.assertEqual(args.seed, 42)
+        self.assertEqual(args.attempts, 1)
+        self.assertFalse(args.benchmark)
+        other = parser.parse_args(["--rag", "off", "--temperature", "0.5"])
+        self.assertEqual(other.rag, "off")
+        self.assertEqual(other.temperature, 0.5)
+        self.assertEqual(other.seed, 42)
+
+    def test_parser_rejects_bad_values(self):
+        parser = cuboeval.build_parser()
+        bad = [
+            ["--difficulty", "0"], ["--difficulty", "4"],
+            ["--rag", "talvez"], ["--temperature", "1,5"],
+            ["--temperature", "-0.1"], ["--temperature", "abc"],
+            ["--temperature", "nan"], ["--seed", "-1"], ["--seed", "abc"],
+            ["--attempts", "6"],
+        ]
+        for argv in bad:
+            with self.assertRaises(SystemExit, msg=str(argv)) as caught:
+                parser.parse_args(argv)
+            self.assertEqual(caught.exception.code, 2)
+
+    def test_help_is_in_portuguese_and_covers_options(self):
+        import io
+        import contextlib
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            with self.assertRaises(SystemExit) as caught:
+                cuboeval.main(["--help"])
+        self.assertEqual(caught.exception.code, 0)
+        text = output.getvalue()
+        for expected in ("uso:", "cuboeval", "--difficulty", "--rag",
+                         "--temperature", "--seed", "--benchmark", "--resume",
+                         "opções"):
+            self.assertIn(expected, text.lower())
+
+    def test_resume_requires_benchmark(self):
+        import contextlib
+        import io
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            with self.assertRaises(SystemExit) as caught:
+                cuboeval.main(["--resume"])
+        self.assertEqual(caught.exception.code, 2)
+        self.assertIn("--benchmark", err.getvalue())
+
+    def test_state_for_difficulty_is_reproducible_and_has_right_distance(self):
+        distances = cube.bfs_distances(3)
+        for difficulty in (1, 2, 3):
+            first = cuboeval.state_for_difficulty(difficulty, 42)
+            second = cuboeval.state_for_difficulty(difficulty, 42)
+            self.assertEqual(first, second)
+            self.assertEqual(distances[first], difficulty)
+            self.assertTrue(cube.validate_state(first))
+
+    def test_direct_run_needs_no_questions_for_rag_on_and_off(self):
+        import io
+        parser = cuboeval.build_parser()
+        initial = cuboeval.state_for_difficulty(1, 42)
+        solve = next(move for move in cube.MOVES
+                     if cube.is_solved(cube.apply_move(initial, move)))
+        for rag_value in ("on", "off"):
+            args = parser.parse_args(["--difficulty", "1", "--rag", rag_value,
+                                      "--temperature", "0.5", "--seed", "42"])
+            stream = io.StringIO()
+            games = cuboeval.execute_direct(
+                args, ask=lambda *a, **k: solve, stream=stream)
+            output = stream.getvalue()
+            self.assertEqual(len(games), 1)
+            self.assertEqual(games[0]["status"], "solved")
+            self.assertIn("partida final", output)
+            self.assertIn("cubo montado: sim", output)
+            self.assertIn("motivo do fim: solução confirmada pelo simulador", output)
+            self.assertIn("RAG: " + ("ligado" if rag_value == "on" else "desligado"),
+                          output)
+            if rag_value == "on":
+                self.assertIn("exemplos recuperados: #", output)
+            else:
+                self.assertIn("exemplos recuperados: —", output)
+            self.assertNotIn("?", output.split("exemplos recuperados:")[0])
+
+    def test_direct_attempts_reuse_the_cube_and_shift_the_step_seeds(self):
+        import io
+        parser = cuboeval.build_parser()
+        initial = cuboeval.state_for_difficulty(1, 42)
+        solve = next(move for move in cube.MOVES
+                     if cube.is_solved(cube.apply_move(initial, move)))
+        seeds = []
+
+        def fake_ask(prompt, **kwargs):
+            seeds.append(kwargs["seed"])
+            return solve
+
+        args = parser.parse_args(["--difficulty", "1", "--attempts", "2",
+                                  "--rag", "off", "--seed", "42"])
+        stream = io.StringIO()
+        games = cuboeval.execute_direct(args, ask=fake_ask, stream=stream)
+        self.assertEqual(len(games), 2)
+        self.assertEqual([game["initial_state"] for game in games],
+                         [initial, initial])
+        self.assertEqual(seeds, [43, 143])
+        self.assertIn("tentativa 1/2", stream.getvalue())
+        self.assertIn("tentativa 2/2", stream.getvalue())
+
+    def test_service_failure_in_main_is_not_a_model_loss(self):
+        import contextlib
+        import io
+        err = io.StringIO()
+        with mock.patch("cuboeval.execute_direct",
+                        side_effect=agent.OllamaConnectionError("fora do ar")):
+            with contextlib.redirect_stderr(err):
+                code = cuboeval.main(["--difficulty", "1", "--rag", "off"])
+        self.assertEqual(code, 2)
+        self.assertIn("falha do serviço", err.getvalue())
+
+
 class StateFormatTests(unittest.TestCase):
     def test_solved_state_has_six_faces_of_four(self):
         self.assertEqual(len(cube.SOLVED), 24)
