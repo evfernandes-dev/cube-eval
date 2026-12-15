@@ -834,6 +834,69 @@ class RecordTests(unittest.TestCase):
                 agent.service_info()
 
 
+class BenchmarkRunnerTests(unittest.TestCase):
+    INFO = {"model": "qwen2.5:3b", "model_version": "sha256:abc",
+            "ollama_version": "0.40.22"}
+
+    def test_batch_writes_each_game_and_reports_progress(self):
+        import tempfile
+        events = []
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "results.jsonl"
+            result = agent.run_benchmark(
+                path, seed=42, info=self.INFO,
+                ask=lambda *args, **kwargs: "?",
+                progress=lambda done, total, record: events.append((done, total, record["case_id"])))
+            self.assertIsNone(result["error"])
+            self.assertEqual(result["done"], 120)
+            self.assertEqual(result["total"], 120)
+            self.assertEqual(len(events), 120)
+            self.assertEqual(events[0][:2], (1, 120))
+            self.assertEqual(events[-1][:2], (120, 120))
+            self.assertEqual(len(agent.load_records(path)), 120)
+
+    def test_interrupted_batch_keeps_finished_games_and_resumes(self):
+        import tempfile
+        calls = {"count": 0}
+
+        def flaky(prompt, **kwargs):
+            calls["count"] += 1
+            if calls["count"] > 4:
+                raise agent.OllamaConnectionError("caiu no meio")
+            return "?"
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "results.jsonl"
+            first = agent.run_benchmark(path, seed=42, info=self.INFO, ask=flaky)
+            self.assertIsInstance(first["error"], agent.OllamaConnectionError)
+            self.assertEqual(first["done"], 4)
+            self.assertEqual(len(agent.load_records(path)), 4)
+            for record in agent.load_records(path):
+                self.assertEqual(record["status"], "invalid_response")
+            resumed_events = []
+            second = agent.run_benchmark(
+                path, seed=42, resume=True, info=self.INFO,
+                ask=lambda *args, **kwargs: "?",
+                progress=lambda done, total, record: resumed_events.append(done))
+            self.assertIsNone(second["error"])
+            self.assertEqual(second["done"], 120)
+            self.assertEqual(resumed_events[0], 5)
+            self.assertEqual(resumed_events[-1], 120)
+            records = agent.load_records(path)
+            self.assertEqual(len(records), 120)
+            keys = [agent.record_key(record) for record in records]
+            self.assertEqual(len(set(keys)), 120)
+
+    def test_existing_output_requires_resume(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "results.jsonl"
+            path.write_text("{}\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                agent.run_benchmark(path, seed=42, info=self.INFO,
+                                    ask=lambda *args, **kwargs: "?")
+
+
 class StateFormatTests(unittest.TestCase):
     def test_solved_state_has_six_faces_of_four(self):
         self.assertEqual(len(cube.SOLVED), 24)

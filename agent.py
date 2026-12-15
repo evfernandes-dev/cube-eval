@@ -396,6 +396,112 @@ def write_record(path, record):
         os.fsync(handle.fileno())
 
 
+def load_records(path):
+    """Lê um JSONL de resultados; arquivo ausente vira lista vazia."""
+    target = Path(path)
+    if not target.exists():
+        return []
+    records = []
+    with target.open(encoding="utf-8") as handle:
+        for index, raw_line in enumerate(handle, start=1):
+            line = raw_line.strip()
+            if not line:
+                continue
+            try:
+                record = json.loads(line)
+            except json.JSONDecodeError as error:
+                raise ValueError(f"linha {index} inválida em {target}: {error}") from error
+            if not isinstance(record, dict):
+                raise ValueError(f"linha {index} não é um objeto JSON em {target}")
+            records.append(record)
+    return records
+
+
+def record_key(record):
+    return (record["case_id"], bool(record["rag"]),
+            round(float(record["temperature"]), 6))
+
+
+def check_compatible(records, info, seed, cases, cases_sha256, corpus_sha256,
+                     limit=MAX_MOVES):
+    """Confere metadados e chaves; recusa lotes incompatíveis ou duplicados."""
+    case_by_id = {case["case_id"]: case for case in cases}
+    expected_keys = {
+        (case["case_id"], rag, round(float(temperature), 6))
+        for case in cases for rag, temperature in CONDITIONS
+    }
+    required = ("case_id", "initial_state", "difficulty", "model",
+                "model_version", "rag", "temperature", "seed", "limit",
+                "cases_sha256", "corpus_sha256", "status", "total_moves",
+                "seeds", "moves", "states", "repetitions")
+    seen = set()
+    for index, record in enumerate(records, start=1):
+        missing = [field for field in required if field not in record]
+        if missing:
+            raise ValueError(f"registro {index} sem campos: " + ", ".join(missing))
+        if record["model"] != info["model"] or record["model_version"] != info["model_version"]:
+            raise ValueError("registro de outro modelo ou versão; não dá para retomar")
+        if int(record["seed"]) != int(seed) or int(record["limit"]) != int(limit):
+            raise ValueError("semente ou limite diferentes; não dá para retomar")
+        if record["cases_sha256"] != cases_sha256 or record["corpus_sha256"] != corpus_sha256:
+            raise ValueError("casos ou corpus mudaram; não dá para retomar")
+        key = record_key(record)
+        if key not in expected_keys:
+            raise ValueError(f"condição ou caso desconhecido: {key}")
+        if key in seen:
+            raise ValueError(f"registro duplicado para {key}")
+        case = case_by_id[record["case_id"]]
+        if record["initial_state"] != case["state"] or int(record["difficulty"]) != case["distance"]:
+            raise ValueError(f"estado ou dificuldade não batem com o caso {record['case_id']}")
+        seen.add(key)
+    return seen
+
+
+def run_benchmark(output_path, seed=BENCHMARK_SEED, resume=False, progress=None,
+                  ask=None, info=None, host=OLLAMA_HOST, model=MODEL,
+                  examples=None):
+    """Roda as 120 partidas, gravando cada jogo concluído antes do próximo."""
+    target = Path(output_path)
+    if target.exists() and not resume:
+        raise ValueError(f"{target} já existe; use --resume ou outro --output")
+    if info is None:
+        info = service_info(host=host, model=model)
+    if examples is None:
+        examples = load_examples()
+    cases = benchmark_cases(seed=seed, examples=examples)
+    cases_sha = cases_fingerprint(cases)
+    corpus_sha = corpus_fingerprint()
+    records = []
+    done = set()
+    if resume and target.exists():
+        records = load_records(target)
+        done = check_compatible(records, info, seed, cases, cases_sha, corpus_sha)
+    plan = [(rag, temperature, index, case)
+            for rag, temperature in CONDITIONS
+            for index, case in enumerate(cases)]
+    total = len(plan)
+    error = None
+    for rag, temperature, case_index, case in plan:
+        key = (case["case_id"], bool(rag), round(float(temperature), 6))
+        if key in done:
+            continue
+        try:
+            game = play_game(case["state"], temperature, seed=seed, rag=rag,
+                             examples=examples if rag else None, ask=ask,
+                             case_index=case_index, difficulty=case["distance"])
+        except OllamaError as exc:
+            error = exc
+            break
+        record = make_record(game, case, info, seed, cases_sha, corpus_sha)
+        write_record(target, record)
+        records.append(record)
+        done.add(key)
+        if progress:
+            progress(len(records), total, record)
+    return {"records": records, "done": len(done), "total": total,
+            "error": error, "output": str(target)}
+
+
 def parse_move_reply(content):
     """Remove só espaços das pontas e aceita um único token de giro."""
     if not isinstance(content, str):
