@@ -1,5 +1,7 @@
 """Simulador do cubo 2×2: estado, giros e distância mínima."""
 
+from collections import deque
+
 FACES = "URFDLB"
 COLORS = "WRGYOB"
 SOLVED = "WWWW" + "RRRR" + "GGGG" + "YYYY" + "OOOO" + "BBBB"
@@ -69,3 +71,22 @@ def apply_move(state, move):
     if move not in MOVE_PERMUTATIONS:
         raise ValueError(f"giro desconhecido: {move!r}")
     return apply_permutation(state, MOVE_PERMUTATIONS[move])
+
+
+def bfs_distances(max_depth=3):
+    """Maior distância mínima do cubo resolvido, em giros de custo 1."""
+    if max_depth < 0:
+        raise ValueError("max_depth não pode ser negativo")
+    distances = {SOLVED: 0}
+    queue = deque([SOLVED])
+    while queue:
+        state = queue.popleft()
+        depth = distances[state]
+        if depth >= max_depth:
+            continue
+        for move in MOVES:
+            neighbor = apply_move(state, move)
+            if neighbor not in distances:
+                distances[neighbor] = depth + 1
+                queue.append(neighbor)
+    return distances

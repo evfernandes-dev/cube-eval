@@ -37,6 +37,38 @@ class MoveAlgebraTests(unittest.TestCase):
             cube.apply_move("curto", "U")
 
 
+class BreadthFirstTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.distances = cube.bfs_distances(3)
+
+    def test_counts_per_distance(self):
+        counts = {}
+        for distance in self.distances.values():
+            counts[distance] = counts.get(distance, 0) + 1
+        self.assertEqual(counts, {0: 1, 1: 9, 2: 54, 3: 321})
+        self.assertEqual(len(self.distances), 385)
+        self.assertEqual(self.distances[cube.SOLVED], 0)
+
+    def test_every_state_has_a_shorter_neighbor(self):
+        for state, distance in self.distances.items():
+            if distance == 0:
+                continue
+            shorter = [cube.apply_move(state, move) for move in cube.MOVES
+                       if self.distances.get(cube.apply_move(state, move)) == distance - 1]
+            self.assertTrue(shorter, state)
+            for move in cube.MOVES:
+                neighbor = cube.apply_move(state, move)
+                if neighbor not in self.distances:
+                    continue
+                self.assertGreaterEqual(self.distances[neighbor], distance - 1)
+                if distance < 3:
+                    self.assertLessEqual(self.distances[neighbor], distance + 1)
+
+    def test_depth_zero_is_only_the_solved_cube(self):
+        self.assertEqual(cube.bfs_distances(0), {cube.SOLVED: 0})
+
+
 class StateFormatTests(unittest.TestCase):
     def test_solved_state_has_six_faces_of_four(self):
         self.assertEqual(len(cube.SOLVED), 24)
