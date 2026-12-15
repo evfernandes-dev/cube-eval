@@ -7,6 +7,7 @@ import random
 import re
 import shutil
 import sys
+from pathlib import Path
 
 import agent
 import cube
@@ -360,6 +361,170 @@ def execute_direct(args, ask=None, stream=None):
     return games
 
 
+class MenuCancelled(Exception):
+    pass
+
+
+def _read_answer(input_func, prompt):
+    try:
+        return input_func(prompt)
+    except (EOFError, KeyboardInterrupt) as error:
+        raise MenuCancelled() from error
+
+
+def _parse_menu_choice(text):
+    choice = text.strip().lower()
+    if choice in ("", "1", "partida", "p"):
+        return "1"
+    if choice in ("2", "benchmark", "b"):
+        return "2"
+    if choice in ("3", "sair", "s", "q"):
+        return "3"
+    raise ValueError(choice)
+
+
+def _parse_difficulty(text):
+    value = int(text)
+    if value not in (1, 2, 3):
+        raise ValueError(text)
+    return value
+
+
+def _parse_rag(text):
+    clean = text.strip().lower()
+    if clean in ("on", "ligado", "sim", "s", "1"):
+        return "on"
+    if clean in ("off", "desligado", "nao", "não", "n", "0"):
+        return "off"
+    raise ValueError(text)
+
+
+def _parse_attempts(text):
+    value = int(text)
+    if not 1 <= value <= 5:
+        raise ValueError(text)
+    return value
+
+
+def _parse_yes(text):
+    clean = text.strip().lower()
+    if clean in ("s", "sim", "y", "yes", "1"):
+        return True
+    if clean in ("n", "nao", "não", "no", "0"):
+        return False
+    raise ValueError(text)
+
+
+def prompt_valid(input_func, stream, prompt, default, parser, error_message):
+    while True:
+        raw = _read_answer(input_func, prompt)
+        text = default if raw is None or str(raw).strip() == "" else str(raw)
+        try:
+            return parser(text)
+        except (ValueError, argparse.ArgumentTypeError):
+            print(error_message, file=stream)
+
+
+def execute_benchmark(seed=agent.BENCHMARK_SEED, resume=False,
+                      output="results.jsonl", ask=None, stream=None, info=None):
+    """Roda o lote com progresso compacto e resumo do estado."""
+    stream = stream if stream is not None else sys.stdout
+
+    def progress(done, total, record):
+        if _is_tty(stream):
+            print(f"\r{done}/{total} partidas", end="", file=stream, flush=True)
+        elif done % 20 == 0 or done == total:
+            print(f"{done}/{total} partidas", file=stream, flush=True)
+
+    result = agent.run_benchmark(output, seed=seed, resume=resume,
+                                 progress=progress, ask=ask, info=info)
+    if _is_tty(stream):
+        print("", file=stream)
+    print(f"concluídas: {result['done']}/{result['total']}  ·  "
+          f"arquivo: {result['output']}", file=stream)
+    if result["error"] is not None:
+        print(f"falha do serviço: {result['error']}", file=stream)
+        print(f"retome com: cuboeval --benchmark --seed {seed} --resume "
+              f"--output {result['output']}", file=stream)
+    return result
+
+
+def menu_partida(input_func, ask, stream):
+    print("", file=stream)
+    print("Partida", file=stream)
+    difficulty = prompt_valid(
+        input_func, stream, "dificuldade (1-3) [2]: ", "2",
+        _parse_difficulty, "dificuldade inválida; use 1, 2 ou 3.")
+    rag = prompt_valid(
+        input_func, stream, "RAG (on/off) [on]: ", "on",
+        _parse_rag, "RAG inválido; use on ou off.")
+    temperature = prompt_valid(
+        input_func, stream, "temperatura (0 a 1) [0.5]: ", "0.5",
+        parse_temperature, "temperatura inválida; use um número entre 0 e 1.")
+    seed = prompt_valid(
+        input_func, stream, "semente [42]: ", "42",
+        parse_seed, "semente inválida; use um inteiro maior ou igual a 0.")
+    attempts = prompt_valid(
+        input_func, stream, "tentativas (1-5) [1]: ", "1",
+        _parse_attempts, "tentativas inválidas; use um inteiro de 1 a 5.")
+    args = argparse.Namespace(
+        difficulty=difficulty, rag=rag, temperature=temperature, seed=seed,
+        attempts=attempts, benchmark=False, resume=False,
+        output="results.jsonl")
+    execute_direct(args, ask=ask, stream=stream)
+
+
+def menu_benchmark(input_func, ask, stream):
+    print("", file=stream)
+    print("Benchmark", file=stream)
+    seed = prompt_valid(
+        input_func, stream, "semente [42]: ", "42",
+        parse_seed, "semente inválida; use um inteiro maior ou igual a 0.")
+    raw_output = _read_answer(input_func, "arquivo de saída [results.jsonl]: ")
+    output = str(raw_output).strip() or "results.jsonl"
+    resume = False
+    if Path(output).exists():
+        resume = prompt_valid(
+            input_func, stream, "arquivo existe; retomar? (s/n) [s]: ", "s",
+            _parse_yes, "responda s ou n.")
+    try:
+        execute_benchmark(seed=seed, resume=resume, output=output,
+                          ask=ask, stream=stream)
+    except ValueError as error:
+        print(f"não deu para usar {output}: {error}", file=stream)
+
+
+def run_menu(input_func=None, ask=None, stream=None):
+    input_func = input_func if input_func is not None else input
+    stream = stream if stream is not None else sys.stdout
+    print("CUBO 2×2 · você escolhe, o Qwen joga", file=stream)
+    try:
+        while True:
+            print("", file=stream)
+            print("1 — Partida", file=stream)
+            print("2 — Benchmark", file=stream)
+            print("3 — Sair", file=stream)
+            choice = prompt_valid(
+                input_func, stream, "escolha [1]: ", "1",
+                _parse_menu_choice, "opção inválida; digite 1, 2 ou 3.")
+            if choice == "3":
+                print("até mais!", file=stream)
+                return 0
+            if choice == "1":
+                menu_partida(input_func, ask, stream)
+            else:
+                menu_benchmark(input_func, ask, stream)
+    except MenuCancelled:
+        print("\ncancelado.", file=stream)
+        return 0
+    except agent.OllamaError as exc:
+        print(f"\nfalha do serviço: {exc}", file=stream)
+        return 2
+    except KeyboardInterrupt:
+        print("\ncancelado.", file=stream)
+        return 0
+
+
 def main(argv=None):
     parser = build_parser()
     raw_args = list(sys.argv[1:] if argv is None else argv)
@@ -367,8 +532,7 @@ def main(argv=None):
     if args.resume and not args.benchmark:
         parser.error("--resume só pode ser usado com --benchmark")
     if not raw_args:
-        parser.print_help()
-        return 0
+        return run_menu()
     if args.benchmark:
         print("benchmark ainda não está ligado neste passo", file=sys.stderr)
         return 2

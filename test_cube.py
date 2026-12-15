@@ -1629,6 +1629,130 @@ class CommandLineTests(unittest.TestCase):
         self.assertIn("falha do serviço", err.getvalue())
 
 
+class MenuTests(unittest.TestCase):
+    class Script:
+        def __init__(self, answers):
+            self.answers = iter(answers)
+            self.prompts = []
+
+        def __call__(self, prompt):
+            self.prompts.append(prompt)
+            try:
+                return next(self.answers)
+            except StopIteration:
+                raise EOFError
+
+    def test_menu_offers_partida_benchmark_and_sair(self):
+        import io
+        stream = io.StringIO()
+        code = cuboeval.run_menu(input_func=self.Script(["3"]), stream=stream)
+        output = stream.getvalue()
+        self.assertEqual(code, 0)
+        self.assertIn("CUBO 2×2 · você escolhe, o Qwen joga", output)
+        self.assertIn("1 — Partida", output)
+        self.assertIn("2 — Benchmark", output)
+        self.assertIn("3 — Sair", output)
+        self.assertIn("até mais!", output)
+
+    def test_partida_accepts_defaults_from_enter(self):
+        import io
+        stream = io.StringIO()
+        script = self.Script(["1", "", "", "", "", "", "3"])
+        code = cuboeval.run_menu(
+            input_func=script, ask=lambda *a, **k: "?", stream=stream)
+        output = stream.getvalue()
+        self.assertEqual(code, 0)
+        for prompt in ("dificuldade (1-3) [2]: ", "RAG (on/off) [on]: ",
+                       "temperatura (0 a 1) [0.5]: ", "semente [42]: ",
+                       "tentativas (1-5) [1]: "):
+            self.assertIn(prompt, script.prompts)
+        self.assertIn("temperatura: 0.5", output)
+        self.assertIn("semente: 42", output)
+        self.assertIn("RAG: ligado", output)
+        self.assertIn("partida final", output)
+
+    def test_invalid_entries_reprompt_and_accept_comma(self):
+        import io
+        stream = io.StringIO()
+        seeds = []
+        script = self.Script(["1", "9", "2", "talvez", "off", "1,5", "0,5",
+                              "-3", "7", "9", "2", "3"])
+        code = cuboeval.run_menu(
+            input_func=script,
+            ask=lambda prompt, **kwargs: (seeds.append(kwargs["seed"]), "?")[1],
+            stream=stream)
+        output = stream.getvalue()
+        self.assertEqual(code, 0)
+        for message in ("dificuldade inválida; use 1, 2 ou 3.",
+                        "RAG inválido; use on ou off.",
+                        "temperatura inválida; use um número entre 0 e 1.",
+                        "semente inválida; use um inteiro maior ou igual a 0.",
+                        "tentativas inválidas; use um inteiro de 1 a 5."):
+            self.assertIn(message, output)
+        self.assertIn("temperatura: 0.5", output)
+        self.assertIn("semente: 7", output)
+        self.assertIn("RAG: desligado", output)
+        self.assertIn("tentativa 1/2", output)
+        self.assertIn("tentativa 2/2", output)
+        self.assertEqual(seeds, [8, 108])
+        difficulty = output.count("dificuldade")
+        self.assertGreaterEqual(difficulty, 1)
+
+    def test_invalid_menu_choice_reprompts(self):
+        import io
+        stream = io.StringIO()
+        code = cuboeval.run_menu(input_func=self.Script(["x", "3"]), stream=stream)
+        self.assertEqual(code, 0)
+        self.assertIn("opção inválida; digite 1, 2 ou 3.", stream.getvalue())
+
+    def test_ctrl_c_and_eof_end_cleanly(self):
+        import io
+        for error in (KeyboardInterrupt, EOFError):
+            def broken(prompt, _error=error):
+                raise _error()
+            stream = io.StringIO()
+            code = cuboeval.run_menu(input_func=broken, stream=stream)
+            self.assertEqual(code, 0)
+            self.assertIn("cancelado.", stream.getvalue())
+
+    def test_ctrl_c_during_model_call_ends_cleanly(self):
+        import io
+        stream = io.StringIO()
+
+        def interrupted(*args, **kwargs):
+            raise KeyboardInterrupt()
+
+        code = cuboeval.run_menu(
+            input_func=self.Script(["1", "1", "off", "0", "42", "1"]),
+            ask=interrupted, stream=stream)
+        self.assertEqual(code, 0)
+        self.assertIn("cancelado.", stream.getvalue())
+
+    def test_menu_benchmark_delegates_to_benchmark_runner(self):
+        import io
+        stream = io.StringIO()
+        captured = {}
+
+        def fake_benchmark(**kwargs):
+            captured.update(kwargs)
+            return {"done": 0, "total": 120, "records": [], "error": None}
+
+        with mock.patch("cuboeval.execute_benchmark", side_effect=fake_benchmark):
+            code = cuboeval.run_menu(
+                input_func=self.Script(["2", "42", "saida.jsonl", "3"]),
+                stream=stream)
+        self.assertEqual(code, 0)
+        self.assertEqual(captured["seed"], 42)
+        self.assertEqual(captured["output"], "saida.jsonl")
+        self.assertIs(captured["resume"], False)
+        self.assertIn("Benchmark", stream.getvalue())
+
+    def test_empty_argv_opens_the_menu(self):
+        with mock.patch("cuboeval.run_menu", return_value=0) as menu:
+            self.assertEqual(cuboeval.main([]), 0)
+        menu.assert_called_once_with()
+
+
 class StateFormatTests(unittest.TestCase):
     def test_solved_state_has_six_faces_of_four(self):
         self.assertEqual(len(cube.SOLVED), 24)
