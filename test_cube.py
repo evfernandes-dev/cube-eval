@@ -705,6 +705,56 @@ class GameLoopTests(unittest.TestCase):
                             for item in with_rag["retrievals"][0]))
 
 
+class BenchmarkPlanTests(unittest.TestCase):
+    def test_six_conditions_pair_rag_on_and_off_by_temperature(self):
+        self.assertEqual(agent.TEMPERATURES, (0.0, 0.5, 1.0))
+        self.assertEqual(agent.CONDITIONS, (
+            (False, 0.0), (True, 0.0),
+            (False, 0.5), (True, 0.5),
+            (False, 1.0), (True, 1.0),
+        ))
+        self.assertEqual(len(set(agent.CONDITIONS)), 6)
+
+    def test_twenty_cases_are_reproducible_and_avoid_the_corpus(self):
+        cases = agent.benchmark_cases(seed=42)
+        self.assertEqual(cases, agent.benchmark_cases(seed=42))
+        self.assertEqual(len(cases), 20)
+        self.assertEqual([case["case_id"] for case in cases],
+                         [f"case-{index:02d}" for index in range(1, 21)])
+        self.assertEqual([case["distance"] for case in cases],
+                         [1] * 6 + [2] * 7 + [3] * 7)
+        self.assertEqual(len({case["state"] for case in cases}), 20)
+        corpus = set()
+        for example in agent.load_examples():
+            corpus.add(example.state)
+            corpus.add(example.after)
+        distances = cube.bfs_distances(3)
+        for case in cases:
+            self.assertNotIn(case["state"], corpus)
+            self.assertNotEqual(case["state"], cube.SOLVED)
+            self.assertEqual(distances[case["state"]], case["distance"])
+        self.assertNotEqual(agent.benchmark_cases(seed=7), cases)
+
+    def test_seed_depends_only_on_case_and_step(self):
+        for case_index in range(20):
+            for step_number in range(1, 9):
+                seeds = {agent.step_seed(42, case_index, step_number)
+                         for _rag, _temperature in agent.CONDITIONS}
+                self.assertEqual(len(seeds), 1)
+                self.assertEqual(seeds.pop(), 42 + case_index * 100 + step_number)
+        all_seeds = [agent.step_seed(42, case_index, step_number)
+                     for case_index in range(20) for step_number in range(1, 9)]
+        self.assertEqual(len(set(all_seeds)), 160)
+
+    def test_plan_has_120_unique_condition_case_pairs(self):
+        cases = agent.benchmark_cases(seed=42)
+        plan = [(rag, temperature, case["case_id"])
+                for rag, temperature in agent.CONDITIONS
+                for case in cases]
+        self.assertEqual(len(plan), 120)
+        self.assertEqual(len(set(plan)), 120)
+
+
 class StateFormatTests(unittest.TestCase):
     def test_solved_state_has_six_faces_of_four(self):
         self.assertEqual(len(cube.SOLVED), 24)

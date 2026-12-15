@@ -14,6 +14,10 @@ OLLAMA_HOST = "http://localhost:11434"
 MODEL = "qwen2.5:3b"
 CHAT_TIMEOUT = 120.0
 MAX_MOVES = 8
+TEMPERATURES = (0.0, 0.5, 1.0)
+CONDITIONS = tuple((rag, temperature) for temperature in TEMPERATURES
+                   for rag in (False, True))
+BENCHMARK_SEED = 42
 EXAMPLE_LINE = re.compile(r"^### Example (\d+)$")
 FIELD_LINES = {
     "state": re.compile(r"^- State \(U R F D L B\): `([^`]+)`$"),
@@ -220,6 +224,18 @@ class InvalidMove(ValueError):
 def step_seed(base_seed, case_index, step_number):
     """Mesma semente para o mesmo caso e passo em qualquer condição."""
     return base_seed + case_index * 100 + step_number
+
+
+def benchmark_cases(seed=BENCHMARK_SEED, examples=None):
+    """Vinte casos reproduzíveis: 6 a um giro, 7 a dois e 7 a três."""
+    if examples is None:
+        examples = load_examples()
+    excluded = [state for example in examples
+                for state in (example.state, example.after)]
+    sampled = cube.sample_cases(seed=seed, excluded=excluded)
+    return [{"case_id": f"case-{index:02d}", "state": case["state"],
+             "distance": case["distance"]}
+            for index, case in enumerate(sampled, start=1)]
 
 
 def play_game(initial_state, temperature, seed=0, rag=False, examples=None,
