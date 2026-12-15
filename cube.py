@@ -38,7 +38,26 @@ _BASE = {
     "R": (0, 9, 2, 11, 6, 4, 7, 5, 8, 13, 10, 15, 12, 22, 14, 20, 16, 17, 18, 19, 3, 21, 1, 23),
     "F": (0, 1, 19, 17, 2, 5, 3, 7, 10, 8, 11, 9, 6, 4, 14, 15, 16, 12, 18, 13, 20, 21, 22, 23),
 }
-MOVES = ("U", "R", "F")
+
+
+def inverse_permutation(permutation):
+    inverse = [0] * len(permutation)
+    for target, source in enumerate(permutation):
+        inverse[source] = target
+    return tuple(inverse)
+
+
+def compose(first, second):
+    """Permutação de aplicar first e depois second."""
+    return tuple(first[index] for index in second)
+
+
+MOVE_PERMUTATIONS = {}
+for _face, _permutation in _BASE.items():
+    MOVE_PERMUTATIONS[_face] = _permutation
+    MOVE_PERMUTATIONS[_face + "'"] = inverse_permutation(_permutation)
+    MOVE_PERMUTATIONS[_face + "2"] = compose(_permutation, _permutation)
+MOVES = tuple(MOVE_PERMUTATIONS)
 
 
 def apply_permutation(state, permutation):
@@ -47,6 +66,6 @@ def apply_permutation(state, permutation):
 
 
 def apply_move(state, move):
-    if move not in _BASE:
+    if move not in MOVE_PERMUTATIONS:
         raise ValueError(f"giro desconhecido: {move!r}")
-    return apply_permutation(state, _BASE[move])
+    return apply_permutation(state, MOVE_PERMUTATIONS[move])

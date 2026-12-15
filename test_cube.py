@@ -87,6 +87,22 @@ class BasicMoveTests(unittest.TestCase):
         self.assertEqual(cube.apply_move(self.EXAMPLE_4, "F"),
                          "GGWWGYRROOGYYBYBWBOORRWB")
 
+    def test_moves_are_listed_in_the_expected_order(self):
+        self.assertEqual(cube.MOVES,
+                         ("U", "U'", "U2", "R", "R'", "R2", "F", "F'", "F2"))
+
+    def test_inverse_and_half_turns_follow_from_basic_rotations(self):
+        start = self.EXAMPLE_2
+        for face in "URF":
+            inverse = face + "'"
+            half = face + "2"
+            twice = cube.apply_move(cube.apply_move(start, face), face)
+            thrice = cube.apply_move(twice, face)
+            self.assertEqual(cube.apply_move(start, half), twice, face)
+            self.assertEqual(cube.apply_move(start, inverse), thrice, face)
+            self.assertEqual(cube.apply_move(cube.apply_move(start, face), inverse), start)
+            self.assertEqual(cube.apply_move(cube.apply_move(start, inverse), inverse), twice)
+
 
 if __name__ == "__main__":
     unittest.main()
