@@ -217,6 +217,62 @@ class SimilarityTests(unittest.TestCase):
         self.assertEqual(agent.similarity(self.QUERY, self.QUERY), 16)
 
 
+class RagLoadingTests(unittest.TestCase):
+    COMPLETE = """# doc
+## Retrieval examples
+
+### Example 1
+
+- State (U R F D L B): `WBBY ORRR WGWB GWYG ROOO YGYB`
+- Move: `F2`
+- After: `WBWG OROR BWGW YBYG RROO YGYB`
+
+### Example 9
+
+- State (U R F D L B): `BOWW BYWR RRGO RGYY WGOY GOBB`
+- Move: `U2`
+- After: `WWOB WGWR GOGO RGYY BYOY RRBB`
+"""
+
+    def test_load_examples_reads_nine_entries_by_title(self):
+        examples = agent.load_examples()
+        self.assertEqual([example.number for example in examples],
+                         list(range(1, 10)))
+        first = examples[0]
+        self.assertEqual((first.state, first.move, first.after),
+                         ("WBBYORRRWGWBGWYGROOOYGYB", "F2",
+                          "WBWGORORBWGWYBYGRROOYGYB"))
+        self.assertEqual(agent.RAG_PATH, ROOT / "RAG.md")
+
+    def test_parse_examples_ignores_calculations_before_section(self):
+        examples = agent.parse_examples("# t\n### Example 99\n## Retrieval examples\n\n" +
+                                        self.COMPLETE.split("## Retrieval examples\n", 1)[1])
+        self.assertEqual([example.number for example in examples], [1, 9])
+
+    def test_missing_field_is_rejected(self):
+        broken = self.COMPLETE.replace("- Move: `F2`\n", "")
+        with self.assertRaises(ValueError):
+            agent.parse_examples(broken)
+        no_after = self.COMPLETE.replace("- After: `WBWG OROR BWGW YBYG RROO YGYB`\n", "")
+        with self.assertRaises(ValueError):
+            agent.parse_examples(no_after)
+        no_state = self.COMPLETE.replace("- State (U R F D L B): `WBBY ORRR WGWB GWYG ROOO YGYB`\n", "")
+        with self.assertRaises(ValueError):
+            agent.parse_examples(no_state)
+        with self.assertRaises(ValueError):
+            agent.parse_examples("# nada aqui\n")
+
+    def test_wrong_move_or_result_is_rejected(self):
+        wrong_move = self.COMPLETE.replace("- Move: `F2`", "- Move: `F3`")
+        with self.assertRaises(ValueError):
+            agent.parse_examples(wrong_move)
+        wrong_result = self.COMPLETE.replace(
+            "- After: `WBWG OROR BWGW YBYG RROO YGYB`",
+            "- After: `WWWW RRRR GGGG YYYY OOOO BBBB`")
+        with self.assertRaises(ValueError):
+            agent.parse_examples(wrong_result)
+
+
 class StateFormatTests(unittest.TestCase):
     def test_solved_state_has_six_faces_of_four(self):
         self.assertEqual(len(cube.SOLVED), 24)

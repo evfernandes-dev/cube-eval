@@ -1,6 +1,18 @@
 """Leitura do RAG, similaridade, prompt, Ollama e execução de uma partida."""
 
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
 import cube
+
+RAG_PATH = Path(__file__).resolve().with_name("RAG.md")
+EXAMPLE_LINE = re.compile(r"^### Example (\d+)$")
+FIELD_LINES = {
+    "state": re.compile(r"^- State \(U R F D L B\): `([^`]+)`$"),
+    "move": re.compile(r"^- Move: `([^`]+)`$"),
+    "after": re.compile(r"^- After: `([^`]+)`$"),
+}
 
 CORNERS = (
     ("URF", (3, 4, 9)),
@@ -24,6 +36,63 @@ def corner_colors(state):
 def corner_pieces(state):
     """Identidade da peça (cores ordenadas) e ordem que define a orientação."""
     return tuple(("".join(sorted(colors)), colors) for colors in corner_colors(state))
+
+
+@dataclass(frozen=True)
+class Example:
+    number: int
+    state: str
+    move: str
+    after: str
+
+
+def _build_example(number, fields):
+    missing = [name for name in ("state", "move", "after") if name not in fields]
+    if missing:
+        raise ValueError(f"Exemplo {number} incompleto: falta " + ", ".join(missing))
+    state = cube.validate_state(fields["state"])
+    after = cube.validate_state(fields["after"])
+    move = fields["move"].strip()
+    if move not in cube.MOVES:
+        raise ValueError(f"Exemplo {number}: giro inválido {move!r}")
+    if cube.apply_move(state, move) != after:
+        raise ValueError(f"Exemplo {number}: o giro não leva ao resultado")
+    return Example(number, state, move, after)
+
+
+def parse_examples(text):
+    """Extrai só os blocos '### Example N' da seção de recuperação."""
+    if "## Retrieval examples" not in text:
+        raise ValueError("seção '## Retrieval examples' ausente")
+    section = text.split("## Retrieval examples", 1)[1].split("\n## ", 1)[0]
+    examples = []
+    current = None
+    for raw_line in section.splitlines():
+        line = raw_line.strip()
+        heading = EXAMPLE_LINE.match(line)
+        if heading:
+            if current is not None:
+                examples.append(_build_example(**current))
+            current = {"number": int(heading.group(1)), "fields": {}}
+            continue
+        if current is None:
+            continue
+        for name, pattern in FIELD_LINES.items():
+            match = pattern.match(line)
+            if match:
+                current["fields"][name] = match.group(1)
+    if current is not None:
+        examples.append(_build_example(**current))
+    if not examples:
+        raise ValueError("nenhum exemplo encontrado")
+    numbers = [example.number for example in examples]
+    if len(set(numbers)) != len(numbers):
+        raise ValueError("números de exemplo repetidos")
+    return examples
+
+
+def load_examples(path=RAG_PATH):
+    return parse_examples(Path(path).read_text(encoding="utf-8"))
 
 
 def corner_score(first, second):
