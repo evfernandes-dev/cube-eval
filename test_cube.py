@@ -324,6 +324,30 @@ class RetrievalTests(unittest.TestCase):
                           agent.retrieve(self.QUERY, [same, other])], [2])
 
 
+class PromptTests(unittest.TestCase):
+    STATE = "WWYYORORGGGGWWYYORORBBBB"
+
+    def test_base_prompt_has_goal_notation_state_and_moves(self):
+        prompt = agent.base_prompt(self.STATE)
+        self.assertIn("WWWW RRRR GGGG YYYY OOOO BBBB", prompt)
+        self.assertIn("Current state (U R F D L B): " + cube.group_state(self.STATE), prompt)
+        self.assertIn("Allowed moves: " + ", ".join(cube.MOVES), prompt)
+        self.assertIn("exactly one move token", prompt)
+        self.assertNotIn("Example", prompt)
+
+    def test_base_prompt_does_not_leak_difficulty_or_scramble(self):
+        prompt = agent.base_prompt(self.STATE)
+        for secret in ("distance", "difficulty", "scramble", "seed", "solution:"):
+            self.assertNotIn(secret, prompt.lower())
+
+    def test_only_state_line_changes_between_calls(self):
+        one = agent.base_prompt(self.STATE).splitlines()
+        two = agent.base_prompt(cube.SOLVED).splitlines()
+        different = [index for index, (a, b) in enumerate(zip(one, two)) if a != b]
+        self.assertEqual(len(one), len(two))
+        self.assertEqual(different, [4])
+
+
 class StateFormatTests(unittest.TestCase):
     def test_solved_state_has_six_faces_of_four(self):
         self.assertEqual(len(cube.SOLVED), 24)

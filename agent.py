@@ -115,3 +115,20 @@ def retrieve(state, examples, k=2):
               for example in examples if example.state != clean]
     scored.sort(key=lambda pair: (-pair[1], pair[0].number))
     return scored[:k]
+
+
+def base_prompt(state):
+    """Prompt fixo: objetivo, notação, estado atual e lista de giros."""
+    clean = cube.validate_state(state)
+    return "\n".join([
+        "Solve this 2x2 cube.",
+        "Goal (U R F D L B): " + cube.group_state(cube.SOLVED) + ".",
+        "Faces: U up, R right, F front, D down, L left, B back. "
+        "Read each face straight on, top row first.",
+        "Moves: U, U', U2 turn the up face; R, R', R2 the right face; "
+        "F, F', F2 the front face. A prime reverses the turn; 2 is a half turn. "
+        "Each counts as one move.",
+        "Current state (U R F D L B): " + cube.group_state(clean),
+        "Allowed moves: " + ", ".join(cube.MOVES) + ".",
+        "Reply with exactly one move token and nothing else, for example R' or F2.",
+    ])
