@@ -1422,6 +1422,89 @@ class LiveScreenTests(unittest.TestCase):
         self.assertIn("     W W", output)
 
 
+class FinalScreenTests(unittest.TestCase):
+    INITIAL = cube.apply_move(cube.apply_move(cube.SOLVED, "U"), "R")
+
+    def solved_game(self, replies, difficulty=2):
+        iterator = iter(replies)
+        return agent.play_game(
+            self.INITIAL, 0.5, seed=42, rag=True,
+            examples=agent.load_examples(), difficulty=difficulty,
+            ask=lambda *args, **kwargs: next(iterator))
+
+    def test_final_screen_shows_sequence_minimum_used_repetitions_validation(self):
+        game = self.solved_game(["R'", "U'"])
+        screen = cuboeval.render_final_screen(game, color=False, width=80)
+        for expected in (
+            "partida final", "modelo: qwen2.5:3b", "temperatura: 0.5",
+            "semente: 42", "RAG: ligado", "exemplos recuperados: #3 (8 pts), #6 (8 pts)",
+            "sequência completa: R' U'", "mínimo: 2 giro(s)",
+            "giros usados: 2", "extras: 0", "repetições: 0",
+            "cubo montado: sim (confirmado pelo simulador)",
+            "validação: cada resposta aceita era um giro válido",
+            "motivo do fim: solução confirmada pelo simulador",
+        ):
+            self.assertIn(expected, screen)
+        self.assertIn("inicial", screen)
+        self.assertIn("atual", screen)
+
+    def test_final_screen_with_cycles_reports_extra_moves_and_repetitions(self):
+        game = self.solved_game(["R'", "R", "R'", "U'"])
+        screen = cuboeval.render_final_screen(game, color=False, width=80)
+        self.assertIn("sequência completa: R' R R' U'", screen)
+        self.assertIn("mínimo: 2 giro(s)", screen)
+        self.assertIn("giros usados: 4", screen)
+        self.assertIn("extras: 2", screen)
+        self.assertIn("repetições: 2", screen)
+        self.assertIn("cubo montado: sim", screen)
+
+    def test_unsolved_limit_never_claims_a_solved_cube(self):
+        game = agent.play_game(self.INITIAL, 0.0, seed=1, difficulty=2,
+                               ask=lambda *args, **kwargs: "U")
+        screen = cuboeval.render_final_screen(game, color=False, width=80)
+        self.assertEqual(game["status"], "move_limit")
+        self.assertIn("sequência completa: U U U U U U U U", screen)
+        self.assertIn("mínimo: 2 giro(s)", screen)
+        self.assertIn("giros usados: 8", screen)
+        self.assertIn("extras: —", screen)
+        self.assertIn("cubo montado: não", screen)
+        self.assertNotIn("cubo montado: sim", screen)
+        self.assertIn("motivo do fim: limite de 8 giros atingido sem solução", screen)
+
+    def test_invalid_response_final_screen_explains_the_stop(self):
+        game = agent.play_game(self.INITIAL, 0.0, seed=1, difficulty=2,
+                               ask=lambda *args, **kwargs: "R.")
+        screen = cuboeval.render_final_screen(game, color=False, width=80)
+        self.assertIn("sequência completa: —", screen)
+        self.assertIn("giros usados: 0", screen)
+        self.assertIn("cubo montado: não", screen)
+        self.assertIn("resposta inválida", screen)
+        self.assertIn("motivo do fim: resposta inválida do modelo", screen)
+
+    def test_solved_line_requires_simulator_confirmation(self):
+        game = self.solved_game(["R'", "U'"])
+        forged = dict(game, status="solved", states=[self.INITIAL, self.INITIAL],
+                      moves=["R'"], total_moves=1)
+        screen = cuboeval.render_final_screen(forged, color=False, width=80)
+        self.assertIn("cubo montado: não", screen)
+
+    def test_run_game_screen_ends_with_the_final_screen(self):
+        import io
+        stream = io.StringIO()
+        replies = iter(["R'", "U'"])
+        game = cuboeval.run_game_screen(
+            self.INITIAL, 0.5, seed=42, rag=False, difficulty=2,
+            ask=lambda *args, **kwargs: next(replies),
+            stream=stream, width=80)
+        output = stream.getvalue()
+        self.assertEqual(game["status"], "solved")
+        self.assertEqual(output.count("CUBO 2×2 · você escolhe, o Qwen joga"), 4)
+        self.assertEqual(output.count("partida final"), 1)
+        self.assertTrue(output.rstrip().endswith(
+            "motivo do fim: solução confirmada pelo simulador"))
+        self.assertNotIn("\033[2J", output)
+
+
 class StateFormatTests(unittest.TestCase):
     def test_solved_state_has_six_faces_of_four(self):
         self.assertEqual(len(cube.SOLVED), 24)

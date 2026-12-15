@@ -102,6 +102,82 @@ def render_pair(initial, current, color=False, width=None):
     return "\n".join(lines)
 
 
+STATUS_REASONS = {
+    "solved": "solução confirmada pelo simulador",
+    "invalid_response": "resposta inválida do modelo",
+    "move_limit": "limite de 8 giros atingido sem solução",
+}
+
+
+def game_minimum(game):
+    if game.get("difficulty") is not None:
+        return int(game["difficulty"])
+    return cube.bfs_distances(3).get(game["initial_state"])
+
+
+def render_final_screen(game, color=False, width=None):
+    """Tela final que fica visível para print: sequência, mínimo, validação."""
+    initial = game["initial_state"]
+    final_state = game["states"][-1]
+    status = game["status"]
+    total = int(game["total_moves"])
+    confirmed = cube.is_solved(final_state)
+    minimum = game_minimum(game)
+    extras = game.get("extra_moves")
+    if extras is None and status == "solved" and minimum is not None:
+        extras = total - minimum
+    if status == "solved":
+        validation = ("validação: cada resposta aceita era um giro válido; "
+                      "estado final conferido pelo simulador")
+    elif status == "invalid_response":
+        validation = "validação: " + (game.get("error") or "resposta inválida")
+    else:
+        validation = f"validação: {total} giros válidos aplicados; cubo não resolvido"
+    retrieval = game["retrievals"][0] if game.get("retrievals") else []
+    sequence = " ".join(game["moves"]) if game["moves"] else DASH
+    lines = [
+        "CUBO 2×2 · você escolhe, o Qwen joga",
+        f"partida final · modelo: {game.get('model', agent.MODEL)}  ·  "
+        f"temperatura: {game.get('temperature', 0.0):g}  ·  "
+        f"semente: {game.get('seed', 0)}  ·  "
+        f"RAG: {'ligado' if game.get('rag') else 'desligado'}",
+        "exemplos recuperados: " + format_examples(retrieval),
+        "",
+        render_pair(initial, final_state, color=color, width=width),
+        "",
+        "sequência completa: " + sequence,
+        f"mínimo: {minimum if minimum is not None else DASH} giro(s)  ·  "
+        f"giros usados: {total}  ·  extras: {extras if extras is not None else DASH}",
+        f"repetições: {game.get('repetitions', 0)}",
+        "cubo montado: " + ("sim (confirmado pelo simulador)" if confirmed else "não"),
+        validation,
+        "motivo do fim: " + STATUS_REASONS.get(status, status),
+    ]
+    return "\n".join(lines)
+
+
+def run_game_screen(initial_state, temperature, seed=0, rag=False, examples=None,
+                    ask=None, case_index=0, difficulty=None, model=agent.MODEL,
+                    stream=None, env=None, color=None, width=None):
+    """Roda a partida com telas ao vivo e deixa a tela final impressa."""
+    stream = stream if stream is not None else sys.stdout
+    if env is None:
+        env = os.environ
+    if color is None:
+        color = use_color(stream, env)
+    if width is None:
+        width = terminal_width(stream)
+    game = run_live_game(
+        initial_state, temperature, seed=seed, rag=rag, examples=examples,
+        ask=ask, case_index=case_index, difficulty=difficulty, model=model,
+        stream=stream, env=env, color=color, width=width)
+    if _is_tty(stream) and "NO_COLOR" not in env:
+        print("\033[2J\033[H", end="", file=stream)
+    print(render_final_screen(game, color=color, width=width),
+          file=stream, flush=True)
+    return game
+
+
 def draw_pair(initial, current, color=None, stream=None, env=None, width=None):
     if color is None:
         color = use_color(stream, env)
