@@ -1071,6 +1071,65 @@ class SummaryStatsTests(unittest.TestCase):
         self.assertIsNone(off_half["solved_pct"])
 
 
+class RagEffectAndDifficultyTests(unittest.TestCase):
+    def test_rag_delta_in_percentage_points_by_temperature(self):
+        records = [
+            synthetic_record(False, 0.0, moves=2), synthetic_record(False, 0.0, moves=3),
+            synthetic_record(True, 0.0, moves=2),
+            synthetic_record(False, 0.5, moves=2), synthetic_record(False, 0.5, moves=2),
+            synthetic_record(True, 0.5, moves=2), synthetic_record(True, 0.5, moves=2),
+            synthetic_record(True, 0.5, moves=2), synthetic_record(True, 0.5, moves=2),
+            synthetic_record(True, 1.0, "invalid_response", moves=0),
+        ]
+        summary = cuboeval.summarize(records)
+        comparisons = summary["comparisons"]
+        self.assertEqual([item["temperature"] for item in comparisons],
+                         [0.0, 0.5, 1.0])
+        zero = comparisons[0]
+        self.assertAlmostEqual(zero["without_pct"], 100.0)
+        self.assertAlmostEqual(zero["with_pct"], 100.0)
+        self.assertAlmostEqual(zero["delta_pp"], 0.0)
+        half = comparisons[1]
+        self.assertAlmostEqual(half["without_pct"], 100.0)
+        self.assertAlmostEqual(half["with_pct"], 100.0)
+        self.assertAlmostEqual(half["delta_pp"], 0.0)
+        one = comparisons[2]
+        self.assertIsNone(one["without_pct"])
+        self.assertAlmostEqual(one["with_pct"], 0.0)
+        self.assertIsNone(one["delta_pp"])
+
+    def test_negative_rag_effect_is_reported_in_points(self):
+        records = [
+            synthetic_record(False, 0.5, moves=2), synthetic_record(False, 0.5, moves=2),
+            synthetic_record(False, 0.5, moves=2), synthetic_record(False, 0.5, moves=2),
+            synthetic_record(True, 0.5, moves=2), synthetic_record(True, 0.5, moves=2),
+            synthetic_record(True, 0.5, "move_limit", moves=8),
+            synthetic_record(True, 0.5, "invalid_response", moves=0),
+        ]
+        summary = cuboeval.summarize(records)
+        half = [item for item in summary["comparisons"]
+                if item["temperature"] == 0.5][0]
+        self.assertAlmostEqual(half["delta_pp"], -50.0)
+
+    def test_hits_by_initial_distance_per_condition_and_overall(self):
+        records = [
+            synthetic_record(False, 0.5, "solved", moves=1, difficulty=1),
+            synthetic_record(False, 0.5, "solved", moves=2, difficulty=1),
+            synthetic_record(False, 0.5, "invalid_response", moves=0, difficulty=1),
+            synthetic_record(False, 0.5, "move_limit", moves=8, difficulty=2),
+            synthetic_record(True, 0.0, "solved", moves=3, difficulty=3),
+        ]
+        summary = cuboeval.summarize(records)
+        off_half = [row for row in summary["conditions"]
+                    if not row["rag"] and row["temperature"] == 0.5][0]
+        self.assertEqual(off_half["by_difficulty"][1], {"total": 3, "solved": 2})
+        self.assertEqual(off_half["by_difficulty"][2], {"total": 1, "solved": 0})
+        self.assertEqual(off_half["by_difficulty"][3], {"total": 0, "solved": 0})
+        self.assertEqual(summary["by_difficulty"][1], {"total": 3, "solved": 2})
+        self.assertEqual(summary["by_difficulty"][2], {"total": 1, "solved": 0})
+        self.assertEqual(summary["by_difficulty"][3], {"total": 1, "solved": 1})
+
+
 class StateFormatTests(unittest.TestCase):
     def test_solved_state_has_six_faces_of_four(self):
         self.assertEqual(len(cube.SOLVED), 24)

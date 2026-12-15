@@ -8,6 +8,20 @@ def mean(values):
     return sum(values) / len(values) if values else None
 
 
+def difficulty_stats(records):
+    """Acertos por distância inicial (1, 2 ou 3 giros)."""
+    result = {}
+    for distance in (1, 2, 3):
+        subset = [record for record in records
+                  if int(record["difficulty"]) == distance]
+        result[distance] = {
+            "total": len(subset),
+            "solved": sum(1 for record in subset
+                          if record["status"] == "solved"),
+        }
+    return result
+
+
 def condition_stats(records):
     """Resumo de uma condição: solução, repetição, inválidas e médias."""
     total = len(records)
@@ -26,7 +40,29 @@ def condition_stats(records):
         "mean_moves": mean(record["total_moves"] for record in solved),
         "mean_extra": mean(record["total_moves"] - record["difficulty"]
                            for record in solved),
+        "by_difficulty": difficulty_stats(records),
     }
+
+
+def rag_comparison(rows):
+    """Diferença de solução com RAG menos sem RAG, em pontos percentuais."""
+    by_key = {(row["rag"], round(row["temperature"], 6)): row for row in rows}
+    comparisons = []
+    for temperature in agent.TEMPERATURES:
+        key_temperature = round(float(temperature), 6)
+        without = by_key.get((False, key_temperature))
+        with_rag = by_key.get((True, key_temperature))
+        without_pct = without["solved_pct"] if without else None
+        with_pct = with_rag["solved_pct"] if with_rag else None
+        delta = (with_pct - without_pct
+                 if without_pct is not None and with_pct is not None else None)
+        comparisons.append({
+            "temperature": float(temperature),
+            "without_pct": without_pct,
+            "with_pct": with_pct,
+            "delta_pp": delta,
+        })
+    return comparisons
 
 
 def summarize(records):
@@ -40,4 +76,9 @@ def summarize(records):
         key = (rag, round(float(temperature), 6))
         stats = condition_stats(groups.get(key, []))
         rows.append({"rag": rag, "temperature": float(temperature), **stats})
-    return {"total": len(records), "conditions": rows}
+    return {
+        "total": len(records),
+        "conditions": rows,
+        "comparisons": rag_comparison(rows),
+        "by_difficulty": difficulty_stats(records),
+    }
