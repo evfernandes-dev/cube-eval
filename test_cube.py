@@ -8,6 +8,7 @@ from urllib.error import HTTPError, URLError
 
 import agent
 import cube
+import cuboeval
 
 ROOT = Path(__file__).resolve().parent
 
@@ -998,6 +999,76 @@ class BenchmarkResumeTests(unittest.TestCase):
                 agent.run_benchmark(path, seed=42, resume=True,
                                     info=self.INFO,
                                     ask=lambda *args, **kwargs: "?")
+
+
+def synthetic_record(rag, temperature, status="solved", moves=2, difficulty=1,
+                     repetitions=0):
+    return {
+        "rag": rag, "temperature": temperature, "status": status,
+        "total_moves": moves, "difficulty": difficulty,
+        "repetitions": repetitions, "case_id": "case-01",
+    }
+
+
+class SummaryStatsTests(unittest.TestCase):
+    def test_condition_rates_repetitions_invalid_and_averages(self):
+        records = [
+            synthetic_record(False, 0.5, "solved", moves=2, difficulty=1, repetitions=0),
+            synthetic_record(False, 0.5, "solved", moves=4, difficulty=2, repetitions=1),
+            synthetic_record(False, 0.5, "invalid_response", moves=1, difficulty=3,
+                             repetitions=2),
+        ]
+        stats = cuboeval.condition_stats(records)
+        self.assertEqual(stats["total"], 3)
+        self.assertEqual(stats["solved"], 2)
+        self.assertAlmostEqual(stats["solved_pct"], 66.6666667, places=5)
+        self.assertEqual(stats["repeated_games"], 2)
+        self.assertAlmostEqual(stats["repeated_pct"], 66.6666667, places=5)
+        self.assertEqual(stats["invalid"], 1)
+        self.assertAlmostEqual(stats["mean_moves"], 3.0)
+        self.assertAlmostEqual(stats["mean_extra"], 1.5)
+
+    def test_condition_without_wins_has_no_means_but_rates_are_defined(self):
+        stats = cuboeval.condition_stats([
+            synthetic_record(True, 0.0, "invalid_response", moves=0, difficulty=1),
+            synthetic_record(True, 0.0, "move_limit", moves=8, difficulty=2,
+                             repetitions=3),
+        ])
+        self.assertEqual(stats["total"], 2)
+        self.assertEqual(stats["solved"], 0)
+        self.assertEqual(stats["solved_pct"], 0.0)
+        self.assertEqual(stats["repeated_games"], 1)
+        self.assertEqual(stats["invalid"], 1)
+        self.assertIsNone(stats["mean_moves"])
+        self.assertIsNone(stats["mean_extra"])
+
+    def test_empty_condition_has_no_percentages_or_means(self):
+        stats = cuboeval.condition_stats([])
+        self.assertEqual(stats["total"], 0)
+        self.assertEqual(stats["solved"], 0)
+        self.assertIsNone(stats["solved_pct"])
+        self.assertIsNone(stats["repeated_pct"])
+        self.assertIsNone(stats["mean_moves"])
+        self.assertIsNone(stats["mean_extra"])
+
+    def test_summary_contains_all_six_conditions(self):
+        records = [synthetic_record(True, 0.5, moves=2, difficulty=1),
+                   synthetic_record(True, 0.5, "invalid_response", moves=0, difficulty=1)]
+        summary = cuboeval.summarize(records)
+        self.assertEqual(summary["total"], 2)
+        self.assertEqual(len(summary["conditions"]), 6)
+        self.assertEqual([(row["rag"], row["temperature"])
+                          for row in summary["conditions"]],
+                         list(agent.CONDITIONS))
+        on_half = [row for row in summary["conditions"]
+                   if row["rag"] and row["temperature"] == 0.5][0]
+        self.assertEqual(on_half["total"], 2)
+        self.assertEqual(on_half["solved"], 1)
+        self.assertAlmostEqual(on_half["solved_pct"], 50.0)
+        off_half = [row for row in summary["conditions"]
+                    if not row["rag"] and row["temperature"] == 0.5][0]
+        self.assertEqual(off_half["total"], 0)
+        self.assertIsNone(off_half["solved_pct"])
 
 
 class StateFormatTests(unittest.TestCase):
