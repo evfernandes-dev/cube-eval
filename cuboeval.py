@@ -425,9 +425,53 @@ def prompt_valid(input_func, stream, prompt, default, parser, error_message):
             print(error_message, file=stream)
 
 
+def resume_command(seed, output):
+    command = f"cuboeval --benchmark --seed {seed} --resume"
+    if str(output) != "results.jsonl":
+        command += f" --output {output}"
+    return command
+
+
+def render_benchmark_table(records):
+    """Tabela final: por condição, efeito do RAG e acertos por distância."""
+    summary = summarize(records)
+    lines = [
+        "tabela do benchmark (piloto: 20 casos por condição)",
+        f"{'RAG':<4} {'Temp':>4}  {'Resolvidos':>16}  {'Repetição':>9}  "
+        f"{'Inválidas':>9}  {'Giros':>5}  {'Extras':>6}",
+    ]
+    for row in summary["conditions"]:
+        total = row["total"]
+        if total:
+            solved = (f"{row['solved']}/{total} "
+                      f"({fmt_percent(row['solved'], total)})")
+            repeated = f"{row['repeated_games']}/{total}"
+            invalid = str(row["invalid"])
+        else:
+            solved = repeated = invalid = DASH
+        lines.append(
+            f"{'on' if row['rag'] else 'off':<4} {row['temperature']:>4.1f}  "
+            f"{solved:>16}  {repeated:>9}  {invalid:>9}  "
+            f"{fmt_number(row['mean_moves']):>5}  {fmt_number(row['mean_extra']):>6}")
+    lines.append("")
+    lines.append("efeito do RAG na solução (on menos off, em pontos percentuais):")
+    for item in summary["comparisons"]:
+        lines.append(f"  T={item['temperature']:.1f}: {fmt_delta(item['delta_pp'])}")
+    lines.append("")
+    lines.append("acertos por distância inicial (resolvidos/total):")
+    for row in summary["conditions"]:
+        parts = []
+        for distance in (1, 2, 3):
+            stats = row["by_difficulty"][distance]
+            parts.append(f"{distance}: {fmt_fraction(stats['solved'], stats['total'])}")
+        label = f"{'on' if row['rag'] else 'off'} T={row['temperature']:.1f}"
+        lines.append(f"  {label:<10} " + "  ".join(parts))
+    return "\n".join(lines)
+
+
 def execute_benchmark(seed=agent.BENCHMARK_SEED, resume=False,
                       output="results.jsonl", ask=None, stream=None, info=None):
-    """Roda o lote com progresso compacto e resumo do estado."""
+    """Roda o lote com progresso compacto, tabela final e retomada."""
     stream = stream if stream is not None else sys.stdout
 
     def progress(done, total, record):
@@ -436,17 +480,43 @@ def execute_benchmark(seed=agent.BENCHMARK_SEED, resume=False,
         elif done % 20 == 0 or done == total:
             print(f"{done}/{total} partidas", file=stream, flush=True)
 
-    result = agent.run_benchmark(output, seed=seed, resume=resume,
-                                 progress=progress, ask=ask, info=info)
+    interrupted = False
+    try:
+        result = agent.run_benchmark(output, seed=seed, resume=resume,
+                                     progress=progress, ask=ask, info=info)
+        records = result["records"]
+        done = result["done"]
+        total = result["total"]
+        error = result["error"]
+        output_path = result["output"]
+    except KeyboardInterrupt:
+        interrupted = True
+        records = agent.load_records(output)
+        done = len(records)
+        total = len(agent.CONDITIONS) * len(agent.benchmark_cases(seed=seed))
+        error = None
+        output_path = str(output)
     if _is_tty(stream):
         print("", file=stream)
-    print(f"concluídas: {result['done']}/{result['total']}  ·  "
-          f"arquivo: {result['output']}", file=stream)
-    if result["error"] is not None:
-        print(f"falha do serviço: {result['error']}", file=stream)
-        print(f"retome com: cuboeval --benchmark --seed {seed} --resume "
-              f"--output {result['output']}", file=stream)
-    return result
+    print(render_benchmark_table(records), file=stream)
+    print("", file=stream)
+    print(f"concluídas: {done}/{total}  ·  arquivo: {output_path}  ·  "
+          f"registros: {len(records)}", file=stream)
+    if error is not None:
+        print(f"falha do serviço: {error}", file=stream)
+    if interrupted:
+        print(f"execução interrompida: {done}/{total} partidas registradas.",
+              file=stream)
+    if error is not None or interrupted:
+        print("retome com: " + resume_command(seed, output), file=stream)
+    elif done < total:
+        print(f"execução parcial: {done}/{total} partidas registradas.",
+              file=stream)
+        print("retome com: " + resume_command(seed, output), file=stream)
+    else:
+        print(f"benchmark completo: {done}/{total} partidas.", file=stream)
+    return {"records": records, "done": done, "total": total, "error": error,
+            "output": output_path, "interrupted": interrupted}
 
 
 def menu_partida(input_func, ask, stream):
@@ -534,8 +604,23 @@ def main(argv=None):
     if not raw_args:
         return run_menu()
     if args.benchmark:
-        print("benchmark ainda não está ligado neste passo", file=sys.stderr)
-        return 2
+        try:
+            result = execute_benchmark(seed=args.seed, resume=args.resume,
+                                       output=args.output)
+        except agent.OllamaError as exc:
+            print(f"falha do serviço: {exc}", file=sys.stderr)
+            return 2
+        except ValueError as exc:
+            print(f"não deu para rodar o benchmark: {exc}", file=sys.stderr)
+            return 2
+        except KeyboardInterrupt:
+            print("\ninterrompido.", file=sys.stderr)
+            return 130
+        if result.get("interrupted"):
+            return 130
+        if result["error"] is not None:
+            return 2
+        return 0 if result["done"] == result["total"] else 1
     try:
         execute_direct(args)
     except agent.OllamaError as exc:

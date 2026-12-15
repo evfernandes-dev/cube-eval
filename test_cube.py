@@ -1753,6 +1753,145 @@ class MenuTests(unittest.TestCase):
         menu.assert_called_once_with()
 
 
+class BenchmarkOutputTests(unittest.TestCase):
+    INFO = {"model": "qwen2.5:3b", "model_version": "sha256:abc",
+            "ollama_version": "0.40.22"}
+
+    def test_table_shows_rates_rag_effect_and_difficulty(self):
+        records = [
+            synthetic_record(False, 0.5, "solved", moves=2, difficulty=1),
+            synthetic_record(False, 0.5, "solved", moves=4, difficulty=2,
+                             repetitions=1),
+            synthetic_record(True, 0.5, "invalid_response", moves=0, difficulty=1),
+            synthetic_record(True, 0.5, "move_limit", moves=8, difficulty=1,
+                             repetitions=2),
+        ]
+        table = cuboeval.render_benchmark_table(records)
+        self.assertIn("efeito do RAG na solução", table)
+        self.assertIn("acertos por distância inicial", table)
+        self.assertIn("2/2 (100.0%)", table)
+        self.assertIn("0/2 (0.0%)", table)
+        self.assertIn("1/2", table)
+        self.assertIn("T=0.5: -100.0 p.p.", table)
+        self.assertIn("T=0.0: —", table)
+        self.assertIn("T=1.0: —", table)
+        self.assertIn("3.0", table)
+        self.assertIn("1.5", table)
+        self.assertIn("off T=0.5", table)
+        self.assertIn("on T=0.5", table)
+        self.assertIn("1: 1/1", table)
+        self.assertIn("2: 1/1", table)
+        self.assertIn("3: —", table)
+        self.assertIn("—", table)
+        self.assertNotIn("0/0", table)
+
+    def test_complete_benchmark_prints_progress_table_and_count(self):
+        import io
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "results.jsonl"
+            stream = io.StringIO()
+            result = cuboeval.execute_benchmark(
+                seed=42, output=path, ask=lambda *a, **k: "?",
+                info=self.INFO, stream=stream)
+            output = stream.getvalue()
+            self.assertEqual(result["done"], 120)
+            self.assertIsNone(result["error"])
+            self.assertFalse(result["interrupted"])
+            self.assertIn("120/120 partidas", output)
+            self.assertIn("tabela do benchmark", output)
+            self.assertIn("benchmark completo: 120/120 partidas.", output)
+            self.assertNotIn("retome com:", output)
+
+    def test_partial_benchmark_prints_real_count_and_resume_command(self):
+        import io
+        import tempfile
+        calls = {"count": 0}
+
+        def flaky(prompt, **kwargs):
+            calls["count"] += 1
+            if calls["count"] > 5:
+                raise agent.OllamaConnectionError("caiu")
+            return "?"
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "parcial.jsonl"
+            stream = io.StringIO()
+            result = cuboeval.execute_benchmark(
+                seed=42, output=path, ask=flaky, info=self.INFO, stream=stream)
+            output = stream.getvalue()
+            self.assertEqual(result["done"], 5)
+            self.assertIsInstance(result["error"], agent.OllamaConnectionError)
+            self.assertIn("concluídas: 5/120", output)
+            self.assertIn("registros: 5", output)
+            self.assertIn("falha do serviço: caiu", output)
+            self.assertIn(
+                f"retome com: cuboeval --benchmark --seed 42 --resume --output {path}",
+                output)
+            self.assertEqual(len(agent.load_records(path)), 5)
+
+    def test_interrupted_benchmark_reports_written_records(self):
+        import io
+        import tempfile
+        calls = {"count": 0}
+
+        def interrupting(prompt, **kwargs):
+            calls["count"] += 1
+            if calls["count"] > 3:
+                raise KeyboardInterrupt()
+            return "?"
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "results.jsonl"
+            stream = io.StringIO()
+            result = cuboeval.execute_benchmark(
+                seed=42, output=path, ask=interrupting, info=self.INFO,
+                stream=stream)
+            output = stream.getvalue()
+            self.assertTrue(result["interrupted"])
+            self.assertEqual(result["done"], 3)
+            self.assertIn("execução interrompida: 3/120 partidas registradas.", output)
+            self.assertIn("retome com: cuboeval --benchmark --seed 42 --resume", output)
+            self.assertIn(f"--output {path}", output.split("retome com:")[1])
+            self.assertEqual(len(agent.load_records(path)), 3)
+
+    def test_main_wires_benchmark_and_resume(self):
+        from argparse import Namespace
+        with mock.patch("cuboeval.execute_benchmark",
+                        return_value={"done": 120, "total": 120, "error": None,
+                                      "records": [], "interrupted": False}) as run:
+            code = cuboeval.main(["--benchmark", "--seed", "42", "--resume",
+                                  "--output", "meu.jsonl"])
+        self.assertEqual(code, 0)
+        run.assert_called_once_with(seed=42, resume=True, output="meu.jsonl")
+
+    def test_main_returns_distinct_codes_for_partial_and_service_error(self):
+        with mock.patch("cuboeval.execute_benchmark",
+                        return_value={"done": 17, "total": 120, "error": None,
+                                      "records": [], "interrupted": False}):
+            self.assertEqual(cuboeval.main(["--benchmark"]), 1)
+        with mock.patch("cuboeval.execute_benchmark",
+                        return_value={"done": 17, "total": 120,
+                                      "error": agent.OllamaConnectionError("caiu"),
+                                      "records": [], "interrupted": False}):
+            self.assertEqual(cuboeval.main(["--benchmark"]), 2)
+        import contextlib
+        import io
+        err = io.StringIO()
+        with mock.patch("cuboeval.execute_benchmark",
+                        side_effect=ValueError("arquivo já existe")):
+            with contextlib.redirect_stderr(err):
+                code = cuboeval.main(["--benchmark"])
+        self.assertEqual(code, 2)
+        self.assertIn("não deu para rodar o benchmark", err.getvalue())
+
+    def test_resume_command_omits_default_output(self):
+        self.assertEqual(cuboeval.resume_command(42, "results.jsonl"),
+                         "cuboeval --benchmark --seed 42 --resume")
+        self.assertEqual(cuboeval.resume_command(7, "x.jsonl"),
+                         "cuboeval --benchmark --seed 7 --resume --output x.jsonl")
+
+
 class StateFormatTests(unittest.TestCase):
     def test_solved_state_has_six_faces_of_four(self):
         self.assertEqual(len(cube.SOLVED), 24)
