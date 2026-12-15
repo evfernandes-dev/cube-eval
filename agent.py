@@ -1,12 +1,17 @@
 """Leitura do RAG, similaridade, prompt, Ollama e execução de uma partida."""
 
+import json
 import re
+import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
 import cube
 
 RAG_PATH = Path(__file__).resolve().with_name("RAG.md")
+OLLAMA_HOST = "http://localhost:11434"
+MODEL = "qwen2.5:3b"
+CHAT_TIMEOUT = 120.0
 EXAMPLE_LINE = re.compile(r"^### Example (\d+)$")
 FIELD_LINES = {
     "state": re.compile(r"^- State \(U R F D L B\): `([^`]+)`$"),
@@ -115,6 +120,25 @@ def retrieve(state, examples, k=2):
               for example in examples if example.state != clean]
     scored.sort(key=lambda pair: (-pair[1], pair[0].number))
     return scored[:k]
+
+
+def chat(content, temperature, seed, timeout=CHAT_TIMEOUT,
+         host=OLLAMA_HOST, model=MODEL):
+    """Chamada local POST /api/chat com stream=false, temperatura e semente."""
+    payload = {
+        "model": model,
+        "stream": False,
+        "messages": [{"role": "user", "content": content}],
+        "options": {"temperature": temperature, "seed": seed},
+    }
+    request = urllib.request.Request(
+        host + "/api/chat",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        data = json.loads(response.read().decode("utf-8"))
+    return data["message"]["content"]
 
 
 def base_prompt(state):

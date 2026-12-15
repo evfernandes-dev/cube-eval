@@ -1,6 +1,8 @@
+import json
 import re
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import agent
 import cube
@@ -413,6 +415,42 @@ class StrictReplyTests(unittest.TestCase):
     def test_non_string_is_invalid(self):
         with self.assertRaises(agent.InvalidMove):
             agent.parse_move_reply(None)
+
+
+class FakeResponse:
+    def __init__(self, payload):
+        self.payload = json.dumps(payload).encode("utf-8")
+
+    def read(self):
+        return self.payload
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+
+class OllamaClientTests(unittest.TestCase):
+    def test_chat_posts_explicit_options_and_reads_content(self):
+        response = FakeResponse({"message": {"role": "assistant", "content": "R'"}})
+        with mock.patch("agent.urllib.request.urlopen", return_value=response) as urlopen:
+            text = agent.chat("prompt de teste", 0.5, 42, timeout=7.5)
+        self.assertEqual(text, "R'")
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.full_url, "http://localhost:11434/api/chat")
+        self.assertEqual(request.get_header("Content-type"), "application/json")
+        body = json.loads(request.data.decode("utf-8"))
+        self.assertEqual(body["model"], "qwen2.5:3b")
+        self.assertIs(body["stream"], False)
+        self.assertEqual(body["messages"], [{"role": "user", "content": "prompt de teste"}])
+        self.assertEqual(body["options"], {"temperature": 0.5, "seed": 42})
+        self.assertEqual(urlopen.call_args.kwargs["timeout"], 7.5)
+
+    def test_defaults_include_model_and_timeout(self):
+        self.assertEqual(agent.MODEL, "qwen2.5:3b")
+        self.assertEqual(agent.OLLAMA_HOST, "http://localhost:11434")
+        self.assertGreater(agent.CHAT_TIMEOUT, 0)
 
 
 class StateFormatTests(unittest.TestCase):
