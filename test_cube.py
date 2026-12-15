@@ -755,6 +755,85 @@ class BenchmarkPlanTests(unittest.TestCase):
         self.assertEqual(len(set(plan)), 120)
 
 
+class RecordTests(unittest.TestCase):
+    def sample_game(self):
+        initial = cube.apply_move(cube.apply_move(cube.SOLVED, "U"), "R")
+        replies = iter(["R'", "U'"])
+        return agent.play_game(initial, 0.5, seed=42, rag=True,
+                               examples=agent.load_examples(), difficulty=2,
+                               ask=lambda *args, **kwargs: next(replies))
+
+    def sample_info(self):
+        return {"model": "qwen2.5:3b", "model_version": "abc123",
+                "ollama_version": "0.40.22"}
+
+    def test_record_has_all_reproduction_fields(self):
+        game = self.sample_game()
+        case = {"case_id": "case-07", "state": game["initial_state"], "distance": 2}
+        record = agent.make_record(game, case, self.sample_info(), 42, "casos", "corpus")
+        required = {"case_id", "initial_state", "difficulty", "model",
+                    "model_version", "ollama_version", "rag", "temperature",
+                    "seed", "seeds", "retrievals", "moves", "states",
+                    "history", "repetitions", "status", "total_moves",
+                    "extra_moves", "limit"}
+        self.assertTrue(required <= set(record))
+        self.assertEqual(record["case_id"], "case-07")
+        self.assertEqual(record["difficulty"], 2)
+        self.assertEqual(record["model"], "qwen2.5:3b")
+        self.assertEqual(record["model_version"], "abc123")
+        self.assertIs(record["rag"], True)
+        self.assertEqual(record["temperature"], 0.5)
+        self.assertEqual(record["seed"], 42)
+        self.assertEqual(record["seeds"], game["seeds"])
+        self.assertEqual(record["limit"], 8)
+        self.assertEqual(record["status"], "solved")
+        self.assertEqual(record["total_moves"], 2)
+        self.assertEqual(record["extra_moves"], 0)
+        self.assertEqual(len(record["retrievals"]), 2)
+        json.dumps(record)
+
+    def test_write_record_appends_one_json_line_per_game(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "results.jsonl"
+            game = self.sample_game()
+            case = {"case_id": "case-01", "state": game["initial_state"], "distance": 2}
+            record = agent.make_record(game, case, self.sample_info(), 42, "c", "r")
+            agent.write_record(path, record)
+            agent.write_record(path, record)
+            lines = path.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len(lines), 2)
+            self.assertEqual(json.loads(lines[0]), record)
+            self.assertEqual(json.loads(lines[1]), record)
+
+    def test_fingerprints_are_stable(self):
+        cases = agent.benchmark_cases(seed=42)
+        self.assertEqual(agent.cases_fingerprint(cases), agent.cases_fingerprint(cases))
+        self.assertNotEqual(agent.cases_fingerprint(cases),
+                            agent.cases_fingerprint(cases[:-1]))
+        self.assertEqual(agent.corpus_fingerprint(),
+                         agent.corpus_fingerprint(ROOT / "RAG.md"))
+        self.assertEqual(len(agent.corpus_fingerprint()), 64)
+
+    def test_service_info_reads_tags_and_version(self):
+        responses = [
+            FakeResponse({"models": [{"name": "qwen2.5:3b", "digest": "sha256:xyz"}]}),
+            FakeResponse({"version": "0.40.22"}),
+        ]
+        with mock.patch("agent.urllib.request.urlopen", side_effect=responses):
+            info = agent.service_info()
+        self.assertEqual(info, {"model": "qwen2.5:3b",
+                                "model_version": "sha256:xyz",
+                                "ollama_version": "0.40.22"})
+
+    def test_service_info_reports_missing_model(self):
+        responses = [FakeResponse({"models": [{"name": "outro", "digest": "d"}]}),
+                     FakeResponse({"version": "1"})]
+        with mock.patch("agent.urllib.request.urlopen", side_effect=responses):
+            with self.assertRaises(agent.OllamaModelError):
+                agent.service_info()
+
+
 class StateFormatTests(unittest.TestCase):
     def test_solved_state_has_six_faces_of_four(self):
         self.assertEqual(len(cube.SOLVED), 24)

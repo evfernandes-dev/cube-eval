@@ -1,6 +1,8 @@
 """Leitura do RAG, similaridade, prompt, Ollama e execução de uma partida."""
 
+import hashlib
 import json
+import os
 import re
 import urllib.error
 import urllib.request
@@ -305,10 +307,93 @@ def play_game(initial_state, temperature, seed=0, rag=False, examples=None,
         "total_moves": len(moves),
         "repetitions": repetitions,
         "extra_moves": extra_moves,
+        "limit": max_moves,
         "seeds": seeds,
         "retrievals": retrievals,
         "error": error,
     }
+
+
+def _get_json(url, timeout=10.0):
+    request = urllib.request.Request(url)
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            raw = response.read()
+    except urllib.error.HTTPError as error:
+        body = error.read().decode("utf-8", "replace")[:300]
+        raise OllamaError(f"Ollama respondeu HTTP {error.code}: {body}") from error
+    except (urllib.error.URLError, OSError) as error:
+        reason = getattr(error, "reason", error)
+        raise OllamaConnectionError(
+            f"não consegui conectar ao Ollama em {url}: {reason}") from error
+    try:
+        return json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise OllamaResponseError("o Ollama devolveu JSON inválido") from error
+
+
+def service_info(host=OLLAMA_HOST, model=MODEL, timeout=10.0):
+    """Versão do Ollama e digest do modelo disponível localmente."""
+    tags = _get_json(host + "/api/tags", timeout)
+    version = _get_json(host + "/api/version", timeout)
+    models = tags.get("models", []) if isinstance(tags, dict) else []
+    digest = None
+    for item in models:
+        if isinstance(item, dict) and model in (item.get("name"), item.get("model")):
+            digest = item.get("digest")
+            break
+    if not digest:
+        raise OllamaModelError(f"modelo {model!r} não encontrado em {host}")
+    version_text = version.get("version") if isinstance(version, dict) else None
+    return {"model": model, "model_version": str(digest),
+            "ollama_version": str(version_text or "unknown")}
+
+
+def cases_fingerprint(cases):
+    payload = json.dumps(cases, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def corpus_fingerprint(path=RAG_PATH):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def make_record(game, case, info, seed, cases_sha256, corpus_sha256):
+    """Registro de uma partida concluída, com metadados de reprodução."""
+    return {
+        "case_id": case["case_id"],
+        "initial_state": case["state"],
+        "difficulty": case["distance"],
+        "model": info["model"],
+        "model_version": info["model_version"],
+        "ollama_version": info.get("ollama_version", "unknown"),
+        "rag": bool(game["rag"]),
+        "temperature": float(game["temperature"]),
+        "seed": int(seed),
+        "seeds": list(game["seeds"]),
+        "limit": int(game["limit"]),
+        "retrievals": game["retrievals"],
+        "moves": game["moves"],
+        "states": game["states"],
+        "history": game["history"],
+        "repetitions": game["repetitions"],
+        "status": game["status"],
+        "total_moves": game["total_moves"],
+        "extra_moves": game["extra_moves"],
+        "error": game["error"],
+        "cases_sha256": cases_sha256,
+        "corpus_sha256": corpus_sha256,
+    }
+
+
+def write_record(path, record):
+    """Anexa uma linha JSON e força a gravação em disco."""
+    target = Path(path)
+    line = json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n"
+    with target.open("a", encoding="utf-8", newline="\n") as handle:
+        handle.write(line)
+        handle.flush()
+        os.fsync(handle.fileno())
 
 
 def parse_move_reply(content):
