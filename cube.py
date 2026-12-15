@@ -1,5 +1,6 @@
 """Simulador do cubo 2×2: estado, giros e distância mínima."""
 
+import random
 from collections import deque
 
 FACES = "URFDLB"
@@ -90,3 +91,20 @@ def bfs_distances(max_depth=3):
                 distances[neighbor] = depth + 1
                 queue.append(neighbor)
     return distances
+
+
+def sample_cases(seed=42, excluded=()):
+    """Sorteia 20 posições: 6 a um giro, 7 a dois e 7 a três."""
+    skip = {validate_state(state) for state in excluded} | {SOLVED}
+    distances = bfs_distances(3)
+    pools = {
+        depth: sorted(state for state, value in distances.items()
+                      if value == depth and state not in skip)
+        for depth in (1, 2, 3)
+    }
+    rng = random.Random(seed)
+    cases = []
+    for depth, count in ((1, 6), (2, 7), (3, 7)):
+        for state in rng.sample(pools[depth], count):
+            cases.append({"state": state, "distance": depth})
+    return cases

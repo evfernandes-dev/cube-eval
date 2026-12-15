@@ -109,6 +109,36 @@ class RagDocumentTests(unittest.TestCase):
         self.assertEqual(retrieval.count("### Example"), 9)
 
 
+class SampleCasesTests(unittest.TestCase):
+    def corpus_states(self):
+        text = (ROOT / "RAG.md").read_text(encoding="utf-8")
+        section = text.split("## Retrieval examples", 1)[1]
+        pairs = re.findall(RagDocumentTests.EXAMPLE_PATTERN, section)
+        return [cube.validate_state(state) for _, state, _, _ in pairs] + \
+               [cube.validate_state(after) for _, _, _, after in pairs]
+
+    def test_sample_is_reproducible_and_balanced(self):
+        first = cube.sample_cases(seed=42)
+        second = cube.sample_cases(seed=42)
+        self.assertEqual(first, second)
+        self.assertEqual(len(first), 20)
+        self.assertEqual([case["distance"] for case in first],
+                         [1] * 6 + [2] * 7 + [3] * 7)
+        self.assertEqual(len({case["state"] for case in first}), 20)
+
+    def test_sample_matches_bfs_and_avoids_corpus(self):
+        excluded = self.corpus_states()
+        distances = cube.bfs_distances(3)
+        cases = cube.sample_cases(seed=42, excluded=excluded)
+        for case in cases:
+            self.assertEqual(distances[case["state"]], case["distance"])
+            self.assertNotEqual(case["state"], cube.SOLVED)
+            self.assertNotIn(case["state"], excluded)
+        self.assertFalse({case["state"] for case in cases} & set(excluded))
+        self.assertNotEqual(cube.sample_cases(seed=7, excluded=excluded),
+                            cases)
+
+
 class StateFormatTests(unittest.TestCase):
     def test_solved_state_has_six_faces_of_four(self):
         self.assertEqual(len(cube.SOLVED), 24)
