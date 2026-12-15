@@ -241,7 +241,8 @@ def benchmark_cases(seed=BENCHMARK_SEED, examples=None):
 
 
 def play_game(initial_state, temperature, seed=0, rag=False, examples=None,
-              ask=None, max_moves=MAX_MOVES, case_index=0, difficulty=None):
+              ask=None, max_moves=MAX_MOVES, case_index=0, difficulty=None,
+              on_step=None):
     """Joga até resolver, receber resposta inválida ou atingir o limite."""
     initial = cube.validate_state(initial_state)
     example_list = list(examples or [])
@@ -288,8 +289,24 @@ def play_game(initial_state, temperature, seed=0, rag=False, examples=None,
             repetitions += 1
         else:
             visited.add(state)
-        if cube.is_solved(state):
+        solved_now = cube.is_solved(state)
+        if solved_now:
             status = "solved"
+        if on_step is not None:
+            on_step({
+                "initial_state": initial,
+                "state": state,
+                "moves": list(moves),
+                "step": len(moves),
+                "repetitions": repetitions,
+                "retrieved": list(step_retrieval),
+                "temperature": temperature,
+                "seed": seed,
+                "rag": bool(rag),
+                "model": MODEL,
+                "status": "solved" if solved_now else "running",
+            })
+        if solved_now:
             break
     extra_moves = None
     if status == "solved" and difficulty is not None:

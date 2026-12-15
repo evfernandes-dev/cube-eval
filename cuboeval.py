@@ -110,6 +110,86 @@ def draw_pair(initial, current, color=None, stream=None, env=None, width=None):
     return render_pair(initial, current, color=color, width=width)
 
 
+def _is_tty(stream):
+    try:
+        return bool(stream.isatty())
+    except (AttributeError, OSError, ValueError):
+        return False
+
+
+def format_examples(items):
+    if not items:
+        return DASH
+    return ", ".join(f"#{item['number']} ({item['score']} pts)" for item in items)
+
+
+def render_live_screen(initial, current, model=agent.MODEL, temperature=0.0,
+                       seed=0, rag=False, retrieved=(), moves=(), step=None,
+                       repetitions=0, message="", color=False, width=None,
+                       limit=agent.MAX_MOVES):
+    moves = list(moves)
+    if step is None:
+        step = len(moves)
+    lines = [
+        "CUBO 2×2 · você escolhe, o Qwen joga",
+        f"modelo: {model}  ·  temperatura: {temperature:g}  ·  "
+        f"semente: {seed}  ·  RAG: {'ligado' if rag else 'desligado'}",
+        "exemplos recuperados: " + format_examples(retrieved),
+        "",
+        render_pair(initial, current, color=color, width=width),
+        "",
+        f"giro atual: {moves[-1] if moves else DASH}  ·  "
+        f"giros: {step}/{limit}  ·  repetições: {repetitions}",
+        "últimas jogadas: " + (" ".join(moves[-3:]) if moves else DASH),
+    ]
+    if message:
+        lines.append(message)
+    return "\n".join(lines)
+
+
+def run_live_game(initial_state, temperature, seed=0, rag=False, examples=None,
+                  ask=None, case_index=0, difficulty=None, model=agent.MODEL,
+                  stream=None, env=None, color=None, width=None):
+    """Joga mostrando a tela inicial e uma atualização a cada giro."""
+    stream = stream if stream is not None else sys.stdout
+    if env is None:
+        env = os.environ
+    if color is None:
+        color = use_color(stream, env)
+    if width is None:
+        width = terminal_width(stream)
+    clear = _is_tty(stream) and "NO_COLOR" not in env
+    clean = cube.validate_state(initial_state)
+    example_list = list(examples or [])
+    first = agent.retrieve(clean, example_list) if rag else []
+    first_items = [{"number": example.number, "score": int(score)}
+                   for example, score in first]
+
+    def show(current, moves, step, repetitions, retrieved_items, message):
+        screen = render_live_screen(
+            clean, current, model=model, temperature=temperature, seed=seed,
+            rag=rag, retrieved=retrieved_items, moves=moves, step=step,
+            repetitions=repetitions, message=message, color=color,
+            width=width, limit=agent.MAX_MOVES)
+        if clear:
+            print("\033[2J\033[H", end="", file=stream)
+        print(screen, file=stream, flush=True)
+        if not clear:
+            print("", file=stream, flush=True)
+
+    show(clean, [], 0, 0, first_items, "consultando o modelo...")
+
+    def on_step(event):
+        show(event["state"], event["moves"], event["step"],
+             event["repetitions"], event["retrieved"],
+             f"jogada {event['step']}: {event['moves'][-1]}")
+
+    return agent.play_game(
+        clean, temperature, seed=seed, rag=rag,
+        examples=example_list if rag else None, ask=ask,
+        case_index=case_index, difficulty=difficulty, on_step=on_step)
+
+
 def _face(clean, face):
     start = cube.FACES.index(face) * 4
     return clean[start:start + 4]

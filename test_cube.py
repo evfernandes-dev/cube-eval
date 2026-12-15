@@ -1344,6 +1344,84 @@ class TwoCubeDrawingTests(unittest.TestCase):
         self.assertIn("\033[", text)
 
 
+class LiveScreenTests(unittest.TestCase):
+    INITIAL = cube.apply_move(cube.apply_move(cube.SOLVED, "U"), "R")
+
+    def test_live_screen_shows_game_data_and_last_three_moves(self):
+        current = cube.apply_move(self.INITIAL, "U")
+        retrieved = [{"number": 7, "score": 7}, {"number": 9, "score": 6}]
+        screen = cuboeval.render_live_screen(
+            self.INITIAL, current, model="qwen2.5:3b", temperature=0.5,
+            seed=42, rag=True, retrieved=retrieved,
+            moves=["U", "R'", "F2", "R'"], step=4, repetitions=2,
+            message="jogada 4: R'", color=False, width=80)
+        for expected in (
+            "CUBO 2×2 · você escolhe, o Qwen joga",
+            "modelo: qwen2.5:3b", "temperatura: 0.5", "semente: 42",
+            "RAG: ligado", "exemplos recuperados: #7 (7 pts), #9 (6 pts)",
+            "giro atual: R'", "giros: 4/8", "repetições: 2",
+            "últimas jogadas: R' F2 R'", "inicial", "atual", "jogada 4: R'",
+        ):
+            self.assertIn(expected, screen)
+        self.assertEqual(screen.splitlines()[-2], "últimas jogadas: R' F2 R'")
+
+    def test_live_screen_without_rag_or_examples_uses_dash(self):
+        screen = cuboeval.render_live_screen(
+            self.INITIAL, self.INITIAL, temperature=1.0, seed=7, rag=False,
+            width=80)
+        self.assertIn("RAG: desligado", screen)
+        self.assertIn("exemplos recuperados: —", screen)
+        self.assertIn("giro atual: —", screen)
+        self.assertIn("giros: 0/8", screen)
+        self.assertIn("últimas jogadas: —", screen)
+
+    def test_play_game_reports_each_step_to_callback(self):
+        replies = iter(["R'", "R", "R'", "U'"])
+        events = []
+        result = agent.play_game(
+            self.INITIAL, 0.0, seed=5, rag=True,
+            examples=agent.load_examples(),
+            ask=lambda *args, **kwargs: next(replies),
+            on_step=events.append)
+        self.assertEqual(len(events), 4)
+        for index, event in enumerate(events, start=1):
+            self.assertEqual(event["step"], index)
+            self.assertEqual(event["moves"], result["moves"][:index])
+            self.assertEqual(event["state"], result["states"][index])
+            self.assertEqual(event["initial_state"], self.INITIAL)
+            self.assertEqual(event["temperature"], 0.0)
+            self.assertEqual(event["seed"], 5)
+            self.assertIs(event["rag"], True)
+            self.assertEqual(event["model"], "qwen2.5:3b")
+            self.assertEqual(len(event["retrieved"]), 2)
+        self.assertEqual(events[-1]["status"], "solved")
+        self.assertEqual(events[-1]["repetitions"], 2)
+
+    def test_invalid_reply_does_not_emit_a_step_event(self):
+        events = []
+        agent.play_game(self.INITIAL, 0.0, seed=5, ask=lambda *a, **k: "R.",
+                        on_step=events.append)
+        self.assertEqual(events, [])
+
+    def test_run_live_game_prints_initial_and_one_screen_per_move(self):
+        import io
+        stream = io.StringIO()
+        replies = iter(["R'", "U'"])
+        game = cuboeval.run_live_game(
+            self.INITIAL, 0.5, seed=42, rag=False,
+            ask=lambda *args, **kwargs: next(replies),
+            stream=stream, width=80)
+        output = stream.getvalue()
+        self.assertEqual(game["status"], "solved")
+        self.assertEqual(output.count("CUBO 2×2 · você escolhe, o Qwen joga"), 3)
+        self.assertIn("jogada 1: R'", output)
+        self.assertIn("jogada 2: U'", output)
+        self.assertIn("últimas jogadas: R' U'", output)
+        self.assertNotIn("\033[2J", output)
+        self.assertNotIn("\033[91m", output)
+        self.assertIn("     W W", output)
+
+
 class StateFormatTests(unittest.TestCase):
     def test_solved_state_has_six_faces_of_four(self):
         self.assertEqual(len(cube.SOLVED), 24)
