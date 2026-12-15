@@ -298,6 +298,24 @@ class RetrievalTests(unittest.TestCase):
         self.assertEqual(len(ranked), 2)
         self.assertLessEqual(ranked[0][1], 16)
 
+    def test_ranking_of_all_nine_scores_breaks_ties_by_number(self):
+        ranked = agent.retrieve(self.QUERY, agent.load_examples(), k=9)
+        self.assertEqual([(example.number, score) for example, score in ranked],
+                         [(7, 7), (9, 6), (3, 5), (1, 4), (2, 4), (8, 4),
+                          (6, 3), (4, 2), (5, 2)])
+
+    def test_exact_state_never_returns_its_own_move_as_a_ready_answer(self):
+        examples = agent.load_examples()
+        for example in examples:
+            ranked = agent.retrieve(example.state, examples, k=9)
+            self.assertNotIn(example.number,
+                             [item.number for item, _ in ranked])
+            self.assertEqual(len(ranked), 8)
+            self.assertTrue(all(item.state != example.state for item, _ in ranked))
+        perfect = agent.Example(0, self.QUERY, "U", cube.apply_move(self.QUERY, "U"))
+        ranked = agent.retrieve(self.QUERY, [perfect] + examples)
+        self.assertNotIn(0, [item.number for item, _ in ranked])
+
     def test_fewer_than_two_eligible_examples(self):
         same = agent.Example(1, self.QUERY, "U", cube.apply_move(self.QUERY, "U"))
         self.assertEqual(agent.retrieve(self.QUERY, [same]), [])
