@@ -1265,6 +1265,47 @@ class PlainCubeDrawingTests(unittest.TestCase):
             cuboeval.render_cube("curto")
 
 
+class TerminalColorTests(unittest.TestCase):
+    class Stream:
+        def __init__(self, tty):
+            self.tty = tty
+
+        def isatty(self):
+            return self.tty
+
+    def test_color_needs_a_terminal_and_no_no_color(self):
+        self.assertTrue(cuboeval.use_color(self.Stream(True), {}))
+        self.assertFalse(cuboeval.use_color(self.Stream(False), {}))
+        self.assertFalse(cuboeval.use_color(self.Stream(True), {"NO_COLOR": "1"}))
+        self.assertFalse(cuboeval.use_color(self.Stream(True), {"NO_COLOR": ""}))
+
+    def test_plain_output_survives_redirection_and_no_color(self):
+        plain = cuboeval.render_cube(cube.SOLVED)
+        redirected = cuboeval.draw_cube(cube.SOLVED, stream=self.Stream(False), env={})
+        disabled = cuboeval.draw_cube(cube.SOLVED, stream=self.Stream(True),
+                                      env={"NO_COLOR": "1"})
+        self.assertEqual(redirected, plain)
+        self.assertEqual(disabled, plain)
+        self.assertNotIn("\033[", redirected)
+
+    def test_colored_output_uses_blocks_for_all_six_colors(self):
+        colored = cuboeval.draw_cube(cube.SOLVED, stream=self.Stream(True), env={})
+        for color in cube.COLORS:
+            self.assertIn(cuboeval.COLOR_CODES[color], colored)
+        self.assertIn(cuboeval.BLOCK, colored)
+        self.assertIn(cuboeval.RESET, colored)
+        self.assertNotIn("\n     W W", colored)
+        self.assertEqual(len(colored.splitlines()), 9)
+        self.assertEqual(len({cuboeval.COLOR_CODES[color] for color in cube.COLORS}), 6)
+
+    def test_auto_draw_uses_colors_only_on_tty(self):
+        colored = cuboeval.draw_cube(cube.SOLVED, stream=self.Stream(True), env={})
+        plain = cuboeval.draw_cube(cube.SOLVED, stream=self.Stream(True),
+                                   env={"NO_COLOR": "1"})
+        self.assertIn("\033[", colored)
+        self.assertNotIn("\033[", plain)
+
+
 class StateFormatTests(unittest.TestCase):
     def test_solved_state_has_six_faces_of_four(self):
         self.assertEqual(len(cube.SOLVED), 24)

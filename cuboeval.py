@@ -1,10 +1,64 @@
 """Menu, desenho do cubo, argumentos, avaliação e saída."""
 
+import os
+import sys
+
 import agent
 import cube
 
 DASH = "—"
 CELL_WIDTH = 5
+RESET = "\033[0m"
+COLOR_CODES = {
+    "W": "\033[97m",
+    "R": "\033[91m",
+    "G": "\033[92m",
+    "Y": "\033[93m",
+    "O": "\033[38;5;208m",
+    "B": "\033[94m",
+}
+BLOCK = "██"
+
+
+def use_color(stream=None, env=None):
+    """Só usa ANSI em terminal interativo e sem NO_COLOR definido."""
+    if env is None:
+        env = os.environ
+    if "NO_COLOR" in env:
+        return False
+    stream = stream if stream is not None else sys.stdout
+    try:
+        return bool(stream.isatty())
+    except (AttributeError, OSError, ValueError):
+        return False
+
+
+def _enable_windows_ansi():
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        for handle in (-11, -12):
+            mode = ctypes.c_uint32()
+            if kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
+                kernel32.SetConsoleMode(handle, mode.value | 0x0004)
+    except Exception:
+        pass
+
+
+def color_token(color):
+    return COLOR_CODES[color] + BLOCK + RESET
+
+
+def draw_cube(state, color=None, stream=None, env=None):
+    """Cubo em cores no terminal; letras quando redirecionado ou NO_COLOR."""
+    if color is None:
+        color = use_color(stream, env)
+    if not color:
+        return render_cube(state)
+    _enable_windows_ansi()
+    return render_cube(state, token=color_token)
 
 
 def _face(clean, face):
