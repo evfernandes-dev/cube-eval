@@ -2,6 +2,7 @@ import re
 import unittest
 from pathlib import Path
 
+import agent
 import cube
 
 ROOT = Path(__file__).resolve().parent
@@ -137,6 +138,49 @@ class SampleCasesTests(unittest.TestCase):
         self.assertFalse({case["state"] for case in cases} & set(excluded))
         self.assertNotEqual(cube.sample_cases(seed=7, excluded=excluded),
                             cases)
+
+
+class CornerTests(unittest.TestCase):
+    QUERY = "WWYYORORGGGGWWYYORORBBBB"
+    EXAMPLE_7 = "WWRWRRBYYGGROYYGOGOWBBOB"
+
+    def test_query_corners_match_the_worked_example(self):
+        self.assertEqual(agent.corner_colors(self.QUERY),
+                         ("YOG", "YGR", "WOB", "WBR", "WGO", "WRG", "YBO", "YRB"))
+
+    def test_example_7_corners_match_the_worked_table(self):
+        self.assertEqual(agent.corner_colors(self.EXAMPLE_7),
+                         ("WRG", "RYG", "WOB", "WBR", "YRB", "OWG", "YBO", "GYO"))
+
+    def test_solved_cube_has_eight_distinct_pieces(self):
+        pieces = agent.corner_pieces(cube.SOLVED)
+        identities = [identity for identity, _ in pieces]
+        self.assertEqual(len(set(identities)), 8)
+        self.assertEqual(tuple(identities),
+                         ("GRW", "GOW", "BOW", "BRW", "GRY", "GOY", "BOY", "BRY"))
+        self.assertEqual(agent.corner_colors(cube.SOLVED),
+                         ("WRG", "WGO", "WOB", "WBR", "YGR", "YOG", "YBO", "YRB"))
+
+    def test_moves_keep_piece_identity_and_change_orientation_only_in_order(self):
+        solved_pieces = sorted(identity for identity, _ in agent.corner_pieces(cube.SOLVED))
+        state = cube.apply_move(cube.SOLVED, "R")
+        moved = agent.corner_pieces(state)
+        self.assertEqual(sorted(identity for identity, _ in moved), solved_pieces)
+        self.assertNotEqual(agent.corner_colors(state), agent.corner_colors(cube.SOLVED))
+        self.assertTrue(all(len(colors) == 3 for _, colors in moved))
+
+    def test_documented_examples_keep_the_eight_pieces(self):
+        text = (ROOT / "RAG.md").read_text(encoding="utf-8")
+        section = text.split("## Retrieval examples", 1)[1]
+        pairs = re.findall(RagDocumentTests.EXAMPLE_PATTERN, section)
+        solved = sorted(identity for identity, _ in agent.corner_pieces(cube.SOLVED))
+        for number, state, _, after in pairs:
+            for value in (state, after):
+                pieces = agent.corner_pieces(value)
+                self.assertEqual(sorted(identity for identity, _ in pieces),
+                                 solved, number)
+                for identity, colors in pieces:
+                    self.assertEqual(identity, "".join(sorted(colors)))
 
 
 class StateFormatTests(unittest.TestCase):
