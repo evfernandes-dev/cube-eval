@@ -189,3 +189,12 @@ class FastStrategyTests(unittest.TestCase):
             self.assertEqual(result["avoid"], [])
             self.assertEqual(result["allowed_moves"], list(cube.MOVES))
             json.dumps(result["debug"], ensure_ascii=False)
+
+    def test_visited_can_be_empty_or_ignored(self):
+        state = scramble("R", "U")
+        first = self.fast.select(state, self.examples, set())
+        second = self.fast.select(state, self.examples, None)
+        self.assertEqual(first["avoid"], [])
+        self.assertEqual(second["avoid"], [])
+        self.assertEqual(first["allowed_moves"], list(cube.MOVES))
+        self.assertEqual(first["retrieved"], second["retrieved"])
