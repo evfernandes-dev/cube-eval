@@ -111,6 +111,20 @@ or all retrieved examples), temperature, seed and attempts, then click
 tab runs or resumes the fixed batch (RAG off/on with 2 examples) and shows
 the summary table.
 
+The Comparar tab splits the screen in two halves with a strategy selector
+(default: flash on the left, fast on the right), a 3D cube, move/repetition
+counters and a log on each side. Both sides play the same case with the same
+seed and temperature; the worker runs one step from each side alternately (not
+in parallel) in a background thread. Shared controls choose difficulty 1, 2, 3
+or "Todas (20 casos)" (the fixed 20 benchmark cases), temperature and seed.
+The final scoreboard shows solved games, repetitions, invalid replies, mean
+moves on wins, hits by difficulty and copy rate (how often the model move
+matched the first retrieved example's move); the winner has more solved
+games, then fewer repetitions, then fewer moves, or "Empate" when tied. In
+"Todas" mode each game is appended to `results_compare.jsonl` with a
+`strategy` field and "Retomar" resumes an interrupted run. "Parar" interrupts
+the comparison safely.
+
 Windows — create `evalcube.cmd` in a folder on `PATH` (for example the Python
 `Scripts` folder), replacing the paths:
 
