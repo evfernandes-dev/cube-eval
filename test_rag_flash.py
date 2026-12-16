@@ -119,3 +119,27 @@ class FlashStrategyTests(unittest.TestCase):
         text = json.dumps(result["debug"])
         self.assertEqual(json.loads(text), result["debug"])
         self.assertNotIn("Example(", text)
+
+    def test_model_reply_in_avoid_is_not_an_invalid_move(self):
+        initial = cube.apply_move(cube.SOLVED, "U")
+        prompts = []
+        replies = iter(["U", "U'"])
+
+        def fake_ask(prompt, **kwargs):
+            prompts.append(prompt)
+            return next(replies)
+
+        game = agent.play_game(
+            initial, 0.0, seed=1, strategy=flash, examples=[],
+            max_moves=2, ask=fake_ask)
+        self.assertEqual(game["status"], "move_limit")
+        self.assertEqual(game["moves"], ["U", "U'"])
+        second = game["history"][1]
+        self.assertTrue(second["valid"])
+        self.assertTrue(second["repeated"])
+        self.assertEqual(second["move"], "U'")
+        self.assertIsNone(second["error"])
+        self.assertIn("U'", second["avoid"])
+        self.assertEqual(second["strategy"], flash.NAME)
+        self.assertIn("Avoid these moves: U'.", prompts[1])
+        self.assertIsInstance(json.dumps(second["debug"]), str)
