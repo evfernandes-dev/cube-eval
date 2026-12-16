@@ -2028,6 +2028,87 @@ class CubeApp:
             self._set_compare_status("Comparação concluída.", SUCCESS)
         self._set_busy(None)
 
+    @staticmethod
+    def _compare_score_text(label, key, name, stats):
+        who = f"{label} ({key}"
+        if name and name != key:
+            who += f" · {name}"
+        who += ")"
+        if int(stats.get("solved", 0)) == 0:
+            mean_text = "0"
+        else:
+            mean_text = cuboeval.fmt_number(stats.get("mean_moves", 0.0))
+        copies = stats.get("copy_copies", 0)
+        opportunities = stats.get("copy_opportunities", 0)
+        copy_rate = float(stats.get("copy_rate", 0.0))
+        return (f"{who}: Resolvidos: {stats.get('solved', 0)}/"
+                f"{stats.get('games', 0)}  ·  "
+                f"Repetições: {stats.get('repetitions', 0)}  ·  "
+                f"Inválidos: {stats.get('invalid', 0)}  ·  "
+                f"Média de jogadas nos acertos: {mean_text}  ·  "
+                f"Cópia: {copies}/{opportunities} "
+                f"({100.0 * copy_rate:.1f}%)")
+
+    @staticmethod
+    def _compare_difficulty_text(stats):
+        by_difficulty = stats.get("by_difficulty") or {}
+        pieces = []
+        for distance in (1, 2, 3):
+            item = by_difficulty.get(distance, {"solved": 0, "total": 0})
+            pieces.append(f"{distance}: {item.get('solved', 0)}/"
+                          f"{item.get('total', 0)}")
+        return "  Acertos por dificuldade:  " + "  ·  ".join(pieces)
+
+    def _show_compare_scoreboard(self, result):
+        left_stats = result.get("left_stats") or compare_stats([])
+        right_stats = result.get("right_stats") or compare_stats([])
+        winner = result.get("winner") or compare_winner(left_stats,
+                                                         right_stats)
+        self.compare_winner = winner
+        left_key = (result.get("left_strategy")
+                    or self.compare_left_strategy.get())
+        right_key = (result.get("right_strategy")
+                     or self.compare_right_strategy.get())
+        left_name = result.get("left_strategy_name") or left_key
+        right_name = result.get("right_strategy_name") or right_key
+        self.compare_left_score_label.configure(
+            text=self._compare_score_text("esquerda", left_key, left_name,
+                                          left_stats))
+        self.compare_right_score_label.configure(
+            text=self._compare_score_text("direita", right_key, right_name,
+                                          right_stats))
+        self.compare_left_difficulty_label.configure(
+            text=self._compare_difficulty_text(left_stats))
+        self.compare_right_difficulty_label.configure(
+            text=self._compare_difficulty_text(right_stats))
+        if winner == "left":
+            winner_text = f"Vencedor: esquerda ({left_key})"
+            winner_color = SUCCESS
+        elif winner == "right":
+            winner_text = f"Vencedor: direita ({right_key})"
+            winner_color = SUCCESS
+        else:
+            winner_text = "Empate"
+            winner_color = ACCENT
+        self.compare_winner_label.configure(text=winner_text,
+                                            fg=winner_color)
+        left_highlight = SUCCESS if winner == "left" else BORDER
+        right_highlight = SUCCESS if winner == "right" else BORDER
+        self.compare_left_panel.configure(
+            highlightbackground=left_highlight, highlightcolor=left_highlight)
+        self.compare_right_panel.configure(
+            highlightbackground=right_highlight,
+            highlightcolor=right_highlight)
+        for side, is_winner in (("left", winner == "left"),
+                                ("right", winner == "right")):
+            color = INK if winner == "tie" or is_winner else MUTED
+            if side == "left":
+                self.compare_left_score_label.configure(fg=color)
+                self.compare_left_difficulty_label.configure(fg=color)
+            else:
+                self.compare_right_score_label.configure(fg=color)
+                self.compare_right_difficulty_label.configure(fg=color)
+
 
 def enable_dpi_awareness():
     if os.name != "nt":
