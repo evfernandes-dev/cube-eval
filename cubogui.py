@@ -1788,6 +1788,40 @@ class CubeApp:
                 f"{len(records)} registro(s) em {target.name}. Use Retomar para continuar.",
                 MUTED)
 
+    def _compare_viewer(self, side):
+        return (self.compare_left_viewer if side == "left"
+                else self.compare_right_viewer)
+
+    def _compare_stats_label(self, side):
+        return (self.compare_left_stats_label if side == "left"
+                else self.compare_right_stats_label)
+
+    def _compare_clear_log(self, side):
+        widget = (self.compare_left_log_text if side == "left"
+                  else self.compare_right_log_text)
+        widget.configure(state="normal")
+        widget.delete("1.0", "end")
+        widget.configure(state="disabled")
+
+    def _compare_append_log(self, side, text, tag=None):
+        widget = (self.compare_left_log_text if side == "left"
+                  else self.compare_right_log_text)
+        widget.configure(state="normal")
+        if tag:
+            widget.insert("end", text + "\n", tag)
+        else:
+            widget.insert("end", text + "\n")
+        widget.see("end")
+        widget.configure(state="disabled")
+
+    def _set_compare_status(self, text, color=MUTED):
+        self.compare_status.configure(text=text, fg=color)
+
+    def _compare_error(self, message):
+        self._set_compare_status(message, DANGER)
+        self.compare_winner_label.configure(text="Não deu para comparar.",
+                                            fg=DANGER)
+
 
 def enable_dpi_awareness():
     if os.name != "nt":
