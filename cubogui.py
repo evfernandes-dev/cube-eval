@@ -15,10 +15,15 @@ from tkinter import ttk
 import agent
 import cube
 import cuboeval
+import rags
 
 ROOT = Path(__file__).resolve().parent
 DEFAULT_OUTPUT = ROOT / "results.jsonl"
+DEFAULT_COMPARE_OUTPUT = ROOT / "results_compare.jsonl"
 BENCHMARK_TOTAL = len(agent.CONDITIONS) * 20
+COMPARE_ALL = "all"
+COMPARE_LEFT_DEFAULT = "flash"
+COMPARE_RIGHT_DEFAULT = "fast"
 
 BG = "#08090c"
 PANEL = "#101319"
