@@ -95,6 +95,33 @@ Open a new terminal and type `cuboeval`. `python cuboeval.py` keeps working
 without installing the launcher. `NO_COLOR=1` or redirected output prints
 the cube with letters instead of ANSI blocks.
 
+## Graphical interface (`evalcube`)
+
+`cubogui.py` is a dark Tkinter window (standard library only) with the same
+game and benchmark options plus a perspective 3D view of the cube:
+
+```console
+python cubogui.py
+```
+
+Drag the cube to rotate it, use the mouse wheel to zoom and double-click to
+reset the view. In the Partida tab you pick difficulty, RAG (off, or 1, 2, 3
+or all retrieved examples), temperature, seed and attempts, then click
+"Jogar partida" to watch each validated move update the cube. The Benchmark
+tab runs or resumes the fixed batch (RAG off/on with 2 examples) and shows
+the summary table.
+
+Windows — create `evalcube.cmd` in a folder on `PATH` (for example the Python
+`Scripts` folder), replacing the paths:
+
+```bat
+@echo off
+start "" "C:\Path\To\pythonw.exe" -X utf8 "C:\Path\To\cube-eval\cubogui.py" %*
+```
+
+Open a new terminal and type `evalcube`. Tkinter ships with the official
+Python installer on Windows and macOS.
+
 ## How the pieces map to AI Engineering
 
 - **AI Engineering**: small deterministic tools around a local model —
@@ -153,6 +180,7 @@ in `results.jsonl`, outside Git.
 - `cube.py` — state, the nine moves, BFS distances up to 3 and the 20-case sample.
 - `agent.py` — RAG loading, similarity, retrieval, prompt, local Ollama call, game loop and benchmark runner.
 - `cuboeval.py` — menu, cube drawing, CLI arguments, evaluation and tables.
+- `cubogui.py` — dark Tkinter interface with perspective 3D cubes rotated with the mouse.
 - `test_cube.py` — offline `unittest` suite with simulated replies only in tests.
 - `RAG.md` — English retrieval document and worked linear algebra.
 - `README.md`, `.gitignore`.
