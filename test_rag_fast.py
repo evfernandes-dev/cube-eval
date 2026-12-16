@@ -67,3 +67,13 @@ class FastStrategyTests(unittest.TestCase):
         mocked.assert_not_called()
         self.assertIn("retrieved", result)
         self.assertGreaterEqual(len(result["retrieved"]), 1)
+
+    def test_excludes_example_equal_to_current_state(self):
+        state = scramble("R", "U")
+        duplicate = agent.Example(5, state, "U", cube.apply_move(state, "U"))
+        result = self.fast.select(state, [duplicate] + self.examples, {state})
+        self.assertNotIn(5, [example.number for example, _ in result["retrieved"]])
+        self.assertIn(5, result["debug"]["excluded_same_state"])
+        expected_count = len([example for example in self.examples
+                              if example.state != state])
+        self.assertEqual(result["debug"]["candidate_count"], expected_count)
