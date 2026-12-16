@@ -1929,6 +1929,10 @@ class CubeApp:
             daemon=True).start()
         self._schedule_poll()
 
+    def _compare_worker(self, params, stop_event):
+        run_compare(params, stop_event=stop_event,
+                    emit=self._messages.put, ask=self.ask)
+
 
 def enable_dpi_awareness():
     if os.name != "nt":
