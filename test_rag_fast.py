@@ -164,3 +164,17 @@ class FastStrategyTests(unittest.TestCase):
                          [move for move in cube.MOVES if move != "U"])
         self.assertFalse(result["debug"]["cycle_relaxed"])
         json.dumps(result["debug"], ensure_ascii=False)
+
+    def test_all_moves_visited_does_not_lock(self):
+        state = scramble("R", "F")
+        visited = {state} | {cube.apply_move(state, move)
+                             for move in cube.MOVES}
+        result = self.fast.select(state, self.examples, visited)
+        self.assertEqual(result["allowed_moves"], list(cube.MOVES))
+        self.assertEqual(result["avoid"], list(cube.MOVES))
+        self.assertTrue(result["debug"]["cycle_relaxed"])
+        self.assertTrue(any("todos os giros" in note
+                            for note in result["debug"]["notes"]))
+        self.assertGreaterEqual(len(result["retrieved"]), 1)
+        self.assertLessEqual(len(result["retrieved"]), 2)
+        json.dumps(result["debug"], ensure_ascii=False)
