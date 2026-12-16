@@ -1822,6 +1822,34 @@ class CubeApp:
         self.compare_winner_label.configure(text="Não deu para comparar.",
                                             fg=DANGER)
 
+    def _reset_compare_display(self, initial):
+        for side in ("left", "right"):
+            self._compare_viewer(side).set_state(initial, "INICIAL", MUTED)
+            self._compare_stats_label(side).configure(
+                text="giro atual: —   ·   giros: 0/8   ·   repetições: 0")
+            self._compare_clear_log(side)
+        self.compare_left_score_label.configure(text="esquerda: —", fg=MUTED)
+        self.compare_right_score_label.configure(text="direita: —", fg=MUTED)
+        self.compare_left_difficulty_label.configure(text="")
+        self.compare_right_difficulty_label.configure(text="")
+        self.compare_winner_label.configure(text="Em andamento…", fg=INK)
+        self.compare_left_panel.configure(highlightbackground=BORDER,
+                                          highlightcolor=BORDER)
+        self.compare_right_panel.configure(highlightbackground=BORDER,
+                                           highlightcolor=BORDER)
+        self.compare_winner = None
+        self.last_compare = None
+
+    def stop_compare(self):
+        if self.busy != "compare":
+            return
+        if self._compare_stop is not None:
+            self._compare_stop.set()
+        if threading.current_thread() is not threading.main_thread():
+            return
+        self._set_compare_status("Parando com segurança…", WARNING)
+        self.compare_stop_button.state(["disabled"])
+
 
 def enable_dpi_awareness():
     if os.name != "nt":
