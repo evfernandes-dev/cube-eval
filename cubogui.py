@@ -65,6 +65,29 @@ FACE_FRAMES = {
 }
 
 
+def compare_copy_stats(game, examples):
+    """Conta cópias do giro do 1º exemplo recuperado nos passos válidos."""
+    by_number = {example.number: example for example in examples or ()}
+    copies = 0
+    opportunities = 0
+    for entry in (game or {}).get("history") or ():
+        retrieved = entry.get("retrieved") or ()
+        move = entry.get("move")
+        if not retrieved or move is None:
+            continue
+        first = retrieved[0]
+        number = first.get("number") if isinstance(first, dict) else None
+        example = by_number.get(number)
+        if example is None:
+            continue
+        opportunities += 1
+        if move == example.move:
+            copies += 1
+    return copies, opportunities
+
+
+
+
 def face_grid(state):
     """Cada face vira duas linhas de duas cores, na ordem U R F D L B."""
     clean = cube.validate_state(state)
