@@ -58,3 +58,12 @@ class FastStrategyTests(unittest.TestCase):
         self.assertEqual(first["debug"], second["debug"])
         numbers = [example.number for example, _score in first["retrieved"]]
         self.assertEqual(len(numbers), len(set(numbers)))
+
+    def test_never_calls_bfs_distances(self):
+        state = scramble("R", "F", "U")
+        with mock.patch.object(cube, "bfs_distances",
+                               side_effect=AssertionError("proibido")) as mocked:
+            result = self.fast.select(state, self.examples, {state})
+        mocked.assert_not_called()
+        self.assertIn("retrieved", result)
+        self.assertGreaterEqual(len(result["retrieved"]), 1)
