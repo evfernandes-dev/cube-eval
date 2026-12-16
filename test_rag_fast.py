@@ -17,10 +17,14 @@ def scramble(*moves, start=cube.SOLVED):
 
 
 class FastStrategyTests(unittest.TestCase):
-
     def setUp(self):
         self.fast = rags.load("fast")
         self.examples = agent.load_examples()
+
+    def test_load_name_and_available(self):
+        self.assertEqual(self.fast.NAME, "Hybrid (Fast)")
+        self.assertIn("fast", rags.available())
+        self.assertTrue(callable(self.fast.select))
 
     def test_contract_format_and_json_debug(self):
         state = scramble("R", "U", "F'")
@@ -201,7 +205,6 @@ class FastStrategyTests(unittest.TestCase):
 
 
 class FastPlayGameTests(unittest.TestCase):
-
     def test_play_game_uses_strategy_and_accepts_move_in_avoid(self):
         fast = rags.load("fast")
         initial = scramble("R")
@@ -229,3 +232,7 @@ class FastPlayGameTests(unittest.TestCase):
         json.dumps(game["history"], ensure_ascii=False, sort_keys=True)
         for entry in game["retrievals"]:
             self.assertLessEqual(len(entry), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
