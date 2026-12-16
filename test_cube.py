@@ -9,6 +9,7 @@ from urllib.error import HTTPError, URLError
 import agent
 import cube
 import cuboeval
+import rags
 
 ROOT = Path(__file__).resolve().parent
 
@@ -2203,6 +2204,163 @@ class BasicMoveTests(unittest.TestCase):
             self.assertEqual(cube.apply_move(start, inverse), thrice, face)
             self.assertEqual(cube.apply_move(cube.apply_move(start, face), inverse), start)
             self.assertEqual(cube.apply_move(cube.apply_move(start, inverse), inverse), twice)
+
+
+class RagStrategyTests(unittest.TestCase):
+    INITIAL = cube.apply_move(cube.apply_move(cube.SOLVED, "U"), "R")
+
+    def run_game(self, **kwargs):
+        replies = iter(["R'", "R", "R'", "U'"])
+        prompts = []
+
+        def fake_ask(prompt, **ask_kwargs):
+            prompts.append(prompt)
+            return next(replies)
+
+        result = agent.play_game(
+            self.INITIAL, 0.5, seed=9, difficulty=2,
+            ask=fake_ask, **kwargs)
+        return result, prompts
+
+    def test_available_lists_off_and_baseline(self):
+        names = rags.available()
+        self.assertIn("off", names)
+        self.assertIn("baseline", names)
+        self.assertLess(names.index("off"), names.index("baseline"))
+        for name in ("off", "baseline"):
+            module = rags.load(name)
+            self.assertEqual(
+                module, __import__(f"rags.{name}", fromlist=["select"]))
+            self.assertIsInstance(module.NAME, str)
+            self.assertTrue(module.NAME.strip())
+            self.assertTrue(callable(module.select))
+
+    def test_contract_docstring_has_the_fixed_rule(self):
+        text = rags.__doc__ or ""
+        self.assertIn("cube.bfs_distances()", text)
+        self.assertIn("cube.apply_move()", text)
+        self.assertIn("modelo", text)
+
+    def test_off_reproduces_rag_false(self):
+        examples = agent.load_examples()
+        legacy, legacy_prompts = self.run_game(rag=False, examples=examples)
+        plugged, plugged_prompts = self.run_game(
+            rag=False, examples=examples, strategy=rags.load("off"))
+        self.assertEqual(legacy_prompts, plugged_prompts)
+        self.assertEqual(legacy["retrievals"],
+                         [[] for _ in legacy["seeds"]])
+        for key, value in legacy.items():
+            if key == "history":
+                continue
+            self.assertEqual(plugged[key], value, key)
+        for entry in plugged["history"]:
+            self.assertEqual(entry["strategy"], rags.load("off").NAME)
+            self.assertEqual(entry["retrieved"], [])
+            self.assertEqual(entry["allowed_moves"], list(cube.MOVES))
+            self.assertEqual(entry["avoid"], [])
+            self.assertEqual(entry["debug"], {})
+
+    def test_baseline_reproduces_rag_true(self):
+        examples = agent.load_examples()
+        legacy, legacy_prompts = self.run_game(rag=True, examples=examples)
+        plugged, plugged_prompts = self.run_game(
+            rag=True, examples=examples, strategy=rags.load("baseline"))
+        self.assertEqual(legacy_prompts, plugged_prompts)
+        self.assertEqual(len(plugged["retrievals"][0]), 2)
+        for key, value in legacy.items():
+            if key == "history":
+                continue
+            self.assertEqual(plugged[key], value, key)
+        for legacy_entry, plugged_entry in zip(legacy["history"],
+                                               plugged["history"]):
+            self.assertEqual(plugged_entry["retrieved"],
+                             legacy_entry["retrieved"])
+            self.assertEqual(plugged_entry["strategy"],
+                             rags.load("baseline").NAME)
+            self.assertEqual(plugged_entry["allowed_moves"], list(cube.MOVES))
+            self.assertEqual(plugged_entry["avoid"], [])
+            self.assertEqual(plugged_entry["debug"], {"k": 2})
+
+    def test_baseline_retrieves_even_with_rag_flag_off(self):
+        examples = agent.load_examples()
+        plugged, _prompts = self.run_game(
+            rag=False, examples=examples, strategy=rags.load("baseline"))
+        self.assertEqual(len(plugged["retrievals"][0]), 2)
+
+    def test_allowed_moves_and_avoid_go_to_prompt_and_history(self):
+        examples = agent.load_examples()
+        initial = cube.apply_move(cube.SOLVED, "U")
+        seen = []
+
+        class FakeStrategy:
+            NAME = "fake"
+
+            def select(self, state, example_list, visited):
+                seen.append((state, list(example_list), set(visited)))
+                return {
+                    "retrieved": [(example_list[0], 11)],
+                    "allowed_moves": ["U'", "R"],
+                    "avoid": ["F", "F2"],
+                    "debug": {"motivo": "teste"},
+                }
+
+        prompts = []
+        game = agent.play_game(
+            initial, 0.0, seed=1, examples=examples, strategy=FakeStrategy(),
+            max_moves=1,
+            ask=lambda prompt, **kwargs: (prompts.append(prompt), "U'")[1])
+        self.assertEqual(game["status"], "solved")
+        self.assertIn("Allowed moves: U', R.", prompts[0])
+        self.assertIn("Avoid these moves: F, F2.", prompts[0])
+        self.assertNotIn("Allowed moves: " + ", ".join(cube.MOVES), prompts[0])
+        entry = game["history"][0]
+        self.assertEqual(entry["strategy"], "fake")
+        self.assertEqual(entry["retrieved"],
+                         [{"number": examples[0].number, "score": 11}])
+        self.assertEqual(entry["allowed_moves"], ["U'", "R"])
+        self.assertEqual(entry["avoid"], ["F", "F2"])
+        self.assertEqual(entry["debug"], {"motivo": "teste"})
+        self.assertEqual(game["retrievals"][0], entry["retrieved"])
+        self.assertEqual(seen, [(initial, examples, {initial})])
+
+    def test_strategy_defaults_fill_allowed_moves_avoid_and_debug(self):
+        initial = cube.apply_move(cube.SOLVED, "U")
+
+        class MinimalStrategy:
+            NAME = "minimal"
+
+            def select(self, state, examples, visited):
+                return {"retrieved": []}
+
+        prompts = []
+        game = agent.play_game(
+            initial, 0.0, seed=1, strategy=MinimalStrategy(),
+            ask=lambda prompt, **kwargs: (prompts.append(prompt), "U'")[1])
+        entry = game["history"][0]
+        self.assertEqual(entry["allowed_moves"], list(cube.MOVES))
+        self.assertEqual(entry["avoid"], [])
+        self.assertEqual(entry["debug"], {})
+        self.assertIn("Allowed moves: " + ", ".join(cube.MOVES) + ".",
+                      prompts[0])
+        self.assertNotIn("Avoid these moves:", prompts[0])
+
+    def test_strategy_receives_visited_states_each_step(self):
+        seen = []
+
+        class RecorderStrategy:
+            NAME = "recorder"
+
+            def select(self, state, examples, visited):
+                seen.append((state, set(visited)))
+                return {"retrieved": []}
+
+        replies = iter(["R'", "U'"])
+        agent.play_game(
+            self.INITIAL, 0.0, seed=1, strategy=RecorderStrategy(),
+            ask=lambda *args, **kwargs: next(replies))
+        after_first = cube.apply_move(self.INITIAL, "R'")
+        self.assertEqual(seen[0], (self.INITIAL, {self.INITIAL}))
+        self.assertEqual(seen[1], (after_first, {self.INITIAL, after_first}))
 
 
 if __name__ == "__main__":
