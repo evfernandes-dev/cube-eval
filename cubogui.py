@@ -1270,6 +1270,45 @@ class CubeApp:
             anchor="w", justify="left")
         self.compare_right_difficulty_label.pack(fill="x")
 
+    def _build_compare_side(self, parent, side, title, variable, options,
+                            initial):
+        column = 0 if side == "left" else 1
+        padx = (0, 5) if side == "left" else (5, 0)
+        panel = self._card(parent)
+        panel.grid(row=0, column=column, sticky="nsew", padx=padx)
+        inner = tk.Frame(panel, bg=PANEL)
+        inner.pack(fill="both", expand=True, padx=10, pady=8)
+        inner.columnconfigure(1, weight=1)
+        inner.rowconfigure(1, weight=1)
+        tk.Label(inner, text=title, font=self.font_tag, fg=SOFT,
+                 bg=PANEL).grid(row=0, column=0, sticky="w")
+        combo = ttk.Combobox(
+            inner, textvariable=variable, values=options, state="readonly",
+            width=16, style="Field.TCombobox", font=self.font_mono)
+        combo.grid(row=0, column=1, sticky="w", padx=(8, 0))
+        viewer = CubeViewer(inner, initial, self.font_tag)
+        viewer.canvas.configure(width=320, height=200)
+        viewer.grid(row=1, column=0, columnspan=2, sticky="nsew",
+                    pady=(6, 4))
+        stats_label = tk.Label(
+            inner,
+            text="giro atual: —   ·   giros: 0/8   ·   repetições: 0",
+            font=self.font_mono, fg=MUTED, bg=PANEL, anchor="w")
+        stats_label.grid(row=2, column=0, columnspan=2, sticky="ew",
+                         pady=(0, 4))
+        log_text = tk.Text(
+            inner, height=5, bg=FIELD, fg="#b6bdcc", font=self.font_mono,
+            relief="flat", highlightthickness=1,
+            highlightbackground=BORDER_SOFT, padx=8, pady=6, wrap="word",
+            insertwidth=0)
+        log_text.grid(row=3, column=0, columnspan=2, sticky="ew")
+        log_text.tag_configure("muted", foreground=MUTED)
+        log_text.tag_configure("ok", foreground=SUCCESS)
+        log_text.tag_configure("warn", foreground=WARNING)
+        log_text.tag_configure("err", foreground=DANGER)
+        log_text.configure(state="disabled")
+        return panel, combo, viewer, stats_label, log_text
+
     def _wire_preview(self):
         for variable in (self.difficulty, self.rag, self.seed):
             variable.trace_add("write", self._refresh_preview)
