@@ -1417,10 +1417,18 @@ class CubeApp:
         for widget in (self.temp_entry, self.attempts_spin, self.seed_entry,
                        self.bench_seed_entry, self.bench_output_entry,
                        self.sort_button, self.play_button, self.run_bench_button,
-                       self.resume_check):
+                       self.resume_check, self.compare_temp_entry,
+                       self.compare_seed_entry, self.compare_resume_check,
+                       self.compare_button, self.compare_left_strategy_combo,
+                       self.compare_right_strategy_combo):
             widget.state(["!disabled"] if enabled else ["disabled"])
         self.difficulty_seg.set_enabled(enabled)
         self.rag_seg.set_enabled(enabled)
+        self.compare_difficulty_seg.set_enabled(enabled)
+        self.compare_stop_button.state(
+            ["!disabled"] if kind == "compare" else ["disabled"])
+        if kind is None:
+            self.compare_button.configure(text="Comparar")
 
     def _game_error(self, message):
         self._set_status("Não deu para começar", DANGER)
