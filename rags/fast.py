@@ -137,13 +137,35 @@ def select(state, examples, visited):
                            -scored[i]["corner_similarity"],
                            -scored[i]["sticker_matches"],
                            scored[i]["number"], scored[i]["index"]))
+
+        # 2) Reranking por simulação sobre o estado ATUAL.
+        pool_indices = hybrid_order[:SIMULATION_POOL]
+        pool_set = set(pool_indices)
+        for i, item in enumerate(scored):
+            if i in pool_set:
+                simulated = cube.apply_move(clean, item["move"])
+                stats = _simulation_score(simulated, visited_set)
+                item.update({"simulated_state": simulated, **stats})
+            else:
+                item.update({
+                    "simulated_state": None,
+                    "solved": None,
+                    "corner_similarity_solved": None,
+                    "stickers_solved": None,
+                    "uniform_faces": None,
+                    "cycle_penalty": None,
+                    "heuristic": None,
+                })
     avoid = []
     allowed_moves = list(cube.MOVES)
     cycle_relaxed = False
     debug = {
         "strategy": NAME,
+        "rrf_k": RRF_K,
+        "simulation_pool_size": SIMULATION_POOL,
         "candidate_count": len(scored),
         "excluded_same_state": excluded,
+        "rerank_pool": [scored[i]["number"] for i in pool_indices],
         "notes": notes,
     }
     return {
