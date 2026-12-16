@@ -101,3 +101,14 @@ class FlashStrategyTests(unittest.TestCase):
             self.assertNotIn(cube.apply_move(initial, move),
                              {initial, cube.SOLVED})
         self.assertFalse(result["debug"]["cycle"]["fallback_all_visited"])
+
+    def test_all_moves_visited_does_not_lock(self):
+        initial = cube.apply_move(cube.SOLVED, "U")
+        visited = {initial} | {cube.apply_move(initial, move)
+                               for move in cube.MOVES}
+        result = flash.select(initial, [], visited)
+        self.assertEqual(result["allowed_moves"], list(cube.MOVES))
+        self.assertEqual(result["avoid"], [])
+        self.assertTrue(result["debug"]["cycle"]["fallback_all_visited"])
+        self.assertIn("todos os giros", " ".join(result["debug"]["notes"]))
+        json.dumps(result["debug"])
