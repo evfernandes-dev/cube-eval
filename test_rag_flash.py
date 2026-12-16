@@ -35,3 +35,17 @@ class FlashStrategyTests(unittest.TestCase):
         self.assertTrue(set(result["allowed_moves"]).isdisjoint(result["avoid"]))
         self.assertIsInstance(result["debug"], dict)
         self.assertIsInstance(json.dumps(result["debug"]), str)
+
+    def test_result_is_deterministic(self):
+        examples = agent.load_examples()
+        first = flash.select(QUERY, examples, {QUERY})
+        second = flash.select(QUERY, examples, {QUERY})
+        third = flash.select(QUERY, list(reversed(examples)), {QUERY})
+        for other in (second, third):
+            self.assertEqual([(example.number, score)
+                              for example, score in first["retrieved"]],
+                             [(example.number, score)
+                              for example, score in other["retrieved"]])
+            self.assertEqual(first["allowed_moves"], other["allowed_moves"])
+            self.assertEqual(first["avoid"], other["avoid"])
+            self.assertEqual(first["debug"], other["debug"])
