@@ -214,3 +214,66 @@ class CubeViewer(tk.Frame):
             except tk.TclError:
                 pass
             self._spin_id = None
+
+    def _press(self, event):
+        self._cancel_spin()
+        self._dragging = True
+        self._last = (event.x, event.y)
+        self._vx = 0.0
+        self._vy = 0.0
+
+    def _drag(self, event):
+        if not self._dragging or self._last is None:
+            return
+        dx = event.x - self._last[0]
+        dy = event.y - self._last[1]
+        self._last = (event.x, event.y)
+        step_x = dx * 0.012
+        step_y = dy * 0.012
+        self.yaw += step_x
+        self.pitch += step_y
+        self._vx = 0.5 * self._vx + 0.5 * step_x
+        self._vy = 0.5 * self._vy + 0.5 * step_y
+        self.render()
+
+    def _release(self, _event):
+        self._dragging = False
+        self._last = None
+        self._vx *= 0.6
+        self._vy *= 0.6
+        if abs(self._vx) + abs(self._vy) > 0.0008:
+            self._spin()
+
+    def _spin(self):
+        self._spin_id = None
+        if self._dragging:
+            return
+        self.yaw += self._vx
+        self.pitch += self._vy
+        self._vx *= 0.9
+        self._vy *= 0.9
+        self.render()
+        if abs(self._vx) + abs(self._vy) > 0.0008:
+            self._spin_id = self.after(16, self._spin)
+        else:
+            self._vx = self._vy = 0.0
+
+    def _wheel(self, delta):
+        if not delta:
+            return
+        factor = 1.0015 ** float(delta)
+        self.zoom = max(0.65, min(1.6, self.zoom * factor))
+        self.render()
+
+    def reset_view(self):
+        self._cancel_spin()
+        self.yaw = DEFAULT_YAW
+        self.pitch = DEFAULT_PITCH
+        self.zoom = 1.0
+        self._vx = self._vy = 0.0
+        self.render()
+
+    def render(self):
+        draw_cube_3d(self.canvas, self.state, self.yaw, self.pitch, self.zoom)
+        self.canvas.create_text(16, 12, anchor="nw", text=self.caption,
+                                fill=self.caption_color, font=self._font_tag)
