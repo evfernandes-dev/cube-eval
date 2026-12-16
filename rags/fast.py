@@ -47,3 +47,14 @@ CORNER_WEIGHT = 4
 STICKER_WEIGHT = 2
 UNIFORM_FACE_WEIGHT = 5
 CYCLE_PENALTY = 30
+
+
+def _sticker_matches(first, second):
+    """Conta posições (0..23) com a mesma cor nos dois estados."""
+    return sum(1 for a, b in zip(first, second) if a == b)
+
+
+def _uniform_faces(state):
+    """Conta faces (grupos de 4) com os quatro adesivos da mesma cor."""
+    return sum(1 for start in range(0, 24, 4)
+               if len(set(state[start:start + 4])) == 1)
