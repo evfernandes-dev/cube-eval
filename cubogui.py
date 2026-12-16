@@ -1161,6 +1161,115 @@ class CubeApp:
                        padx=(0, 24), pady=1)
             self.distance_labels.append(label)
 
+    def _build_compare(self, tab):
+        tab.columnconfigure(0, weight=1)
+        tab.rowconfigure(1, weight=1)
+
+        controls = self._card(tab)
+        controls.grid(row=0, column=0, sticky="ew")
+        inner = tk.Frame(controls, bg=PANEL)
+        inner.pack(fill="x", padx=14, pady=10)
+        inner.columnconfigure(4, weight=1)
+
+        def field_label(text, column):
+            tk.Label(inner, text=text, font=self.font_tag, fg=SOFT,
+                     bg=PANEL).grid(row=0, column=column, sticky="w",
+                                    padx=(0, 12), pady=(0, 4))
+
+        field_label("DIFICULDADE", 0)
+        self.compare_difficulty_seg = Segmented(
+            inner, self.compare_difficulty,
+            [("1", "1"), ("2", "2"), ("3", "3"),
+             (COMPARE_ALL, "Todas (20 casos)")],
+            font=self.font_small_bold, padx=8)
+        self.compare_difficulty_seg.grid(row=1, column=0, sticky="w",
+                                         padx=(0, 12))
+
+        field_label("TEMPERATURA", 1)
+        self.compare_temp_entry = ttk.Entry(
+            inner, textvariable=self.compare_temperature, width=6,
+            style="Field.TEntry", font=self.font_mono)
+        self.compare_temp_entry.grid(row=1, column=1, sticky="w",
+                                     padx=(0, 12))
+
+        field_label("SEMENTE", 2)
+        self.compare_seed_entry = ttk.Entry(
+            inner, textvariable=self.compare_seed, width=7,
+            style="Field.TEntry", font=self.font_mono)
+        self.compare_seed_entry.grid(row=1, column=2, sticky="w",
+                                     padx=(0, 12))
+
+        self.compare_resume_check = ttk.Checkbutton(
+            inner, text="Retomar", variable=self.compare_resume,
+            style="Card.TCheckbutton")
+        self.compare_resume_check.grid(row=1, column=3, sticky="w",
+                                       padx=(0, 12))
+
+        buttons = tk.Frame(inner, bg=PANEL)
+        buttons.grid(row=1, column=5, sticky="e")
+        self.compare_button = ttk.Button(
+            buttons, text="Comparar", style="Primary.TButton",
+            command=self.start_compare)
+        self.compare_button.pack(side="left", padx=(0, 6))
+        self.compare_stop_button = ttk.Button(
+            buttons, text="Parar", style="Secondary.TButton",
+            command=self.stop_compare, state="disabled")
+        self.compare_stop_button.pack(side="left")
+
+        self.compare_status = tk.Label(
+            inner, text="Pronto para comparar.", font=self.font_small,
+            fg=MUTED, bg=PANEL, anchor="w", justify="left", wraplength=900)
+        self.compare_status.grid(row=2, column=0, columnspan=6, sticky="w",
+                                 pady=(8, 0))
+
+        halves = tk.Frame(tab, bg=BG)
+        halves.grid(row=1, column=0, sticky="nsew", pady=(10, 0))
+        halves.rowconfigure(0, weight=1)
+        halves.columnconfigure(0, weight=1, uniform="compare")
+        halves.columnconfigure(1, weight=1, uniform="compare")
+        options = rags.available() or [COMPARE_LEFT_DEFAULT,
+                                       COMPARE_RIGHT_DEFAULT]
+        initial = cube.SOLVED
+        (self.compare_left_panel, self.compare_left_strategy_combo,
+         self.compare_left_viewer, self.compare_left_stats_label,
+         self.compare_left_log_text) = self._build_compare_side(
+            halves, "left", "ESQUERDA", self.compare_left_strategy, options,
+            initial)
+        (self.compare_right_panel, self.compare_right_strategy_combo,
+         self.compare_right_viewer, self.compare_right_stats_label,
+         self.compare_right_log_text) = self._build_compare_side(
+            halves, "right", "DIREITA", self.compare_right_strategy, options,
+            initial)
+
+        score = self._card(tab)
+        score.grid(row=2, column=0, sticky="ew", pady=(10, 0))
+        score_inner = tk.Frame(score, bg=PANEL)
+        score_inner.pack(fill="x", padx=14, pady=10)
+        head = tk.Frame(score_inner, bg=PANEL)
+        head.pack(fill="x")
+        tk.Label(head, text="Placar", font=self.font_section, fg=INK,
+                 bg=PANEL).pack(side="left")
+        self.compare_winner_label = tk.Label(
+            head, text="Aguardando comparação.", font=self.font_small_bold,
+            fg=MUTED, bg=PANEL, anchor="e")
+        self.compare_winner_label.pack(side="right")
+        self.compare_left_score_label = tk.Label(
+            score_inner, text="esquerda: —", font=self.font_mono, fg=MUTED,
+            bg=PANEL, anchor="w", justify="left", wraplength=940)
+        self.compare_left_score_label.pack(fill="x", pady=(4, 0))
+        self.compare_left_difficulty_label = tk.Label(
+            score_inner, text="", font=self.font_mono, fg=MUTED, bg=PANEL,
+            anchor="w", justify="left")
+        self.compare_left_difficulty_label.pack(fill="x")
+        self.compare_right_score_label = tk.Label(
+            score_inner, text="direita: —", font=self.font_mono, fg=MUTED,
+            bg=PANEL, anchor="w", justify="left", wraplength=940)
+        self.compare_right_score_label.pack(fill="x", pady=(4, 0))
+        self.compare_right_difficulty_label = tk.Label(
+            score_inner, text="", font=self.font_mono, fg=MUTED, bg=PANEL,
+            anchor="w", justify="left")
+        self.compare_right_difficulty_label.pack(fill="x")
+
     def _wire_preview(self):
         for variable in (self.difficulty, self.rag, self.seed):
             variable.trace_add("write", self._refresh_preview)
