@@ -532,7 +532,7 @@ def parse_move_reply(content):
 
 def example_block(retrieved):
     lines = ["Similar examples (starting state -> move -> result):"]
-    for example, _score in list(retrieved)[:2]:
+    for example, _score in retrieved:
         lines.append(f"Example {example.number}:")
         lines.append("  State (U R F D L B): " + cube.group_state(example.state))
         lines.append("  Move: " + example.move)
