@@ -922,3 +922,59 @@ class CubeApp:
             put(("game_error", f"erro inesperado: {exc}"))
         finally:
             put(("game_done", games))
+
+    def start_benchmark(self):
+        if self.busy:
+            return
+        try:
+            seed = cuboeval.parse_seed(self.bench_seed.get())
+        except (ValueError, argparse.ArgumentTypeError) as exc:
+            self._set_bench_status(str(exc), DANGER)
+            return
+        output = self.bench_output.get().strip() or str(DEFAULT_OUTPUT)
+        self.bench_output.set(output)
+        resume = bool(self.bench_resume.get())
+        target = Path(output)
+        if resume and target.exists():
+            try:
+                existing = agent.load_records(target)
+            except (OSError, ValueError) as exc:
+                self._set_bench_status(f"não deu para ler {output}: {exc}", DANGER)
+                return
+            self._set_progress(min(len(existing), BENCHMARK_TOTAL), BENCHMARK_TOTAL)
+        else:
+            self._set_progress(0, BENCHMARK_TOTAL)
+        self._bench_params = (seed, output)
+        self._set_bench_status("Rodando benchmark…", INK)
+        self._set_busy("benchmark")
+        threading.Thread(target=self._bench_worker, args=(seed, output, resume),
+                         daemon=True).start()
+        self._schedule_poll()
+
+    def _set_bench_status(self, text, color=MUTED):
+        self.bench_status.configure(text=text, fg=color)
+
+    def _set_progress(self, done, total):
+        total = max(int(total), 1)
+        self.progress.configure(maximum=total, value=min(int(done), total))
+        self.progress_label.configure(text=f"{done}/{total}")
+
+    def _bench_worker(self, seed, output, resume):
+        put = self._messages.put
+
+        def progress(done, total, record):
+            put(("bench_progress", done, total, record))
+
+        try:
+            result = agent.run_benchmark(
+                output, seed=seed, resume=resume, progress=progress,
+                ask=self.ask, info=self.info)
+            put(("bench_done", result))
+        except agent.OllamaError as exc:
+            put(("bench_error", f"falha do serviço: {exc}"))
+        except ValueError as exc:
+            put(("bench_error", f"não deu para rodar o benchmark: {exc}"))
+        except Exception as exc:
+            put(("bench_error", f"erro inesperado: {exc}"))
+        finally:
+            put(("bench_finished",))
