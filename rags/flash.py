@@ -26,3 +26,8 @@ só simula giros com cube.apply_move(); quem escolhe o giro é o modelo. O debug
 
 import agent
 import cube
+
+
+NAME = "Hybrid (Flash)"
+MAX_EXAMPLES = 2
+RRF_K = 60
