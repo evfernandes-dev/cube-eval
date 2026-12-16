@@ -260,6 +260,24 @@ def _select_strategy(strategy, state, examples, visited):
     return retrieved, allowed_moves, avoid, debug
 
 
+def new_game_state(initial_state):
+    """Estado mutável de uma partida em andamento."""
+    initial = cube.validate_state(initial_state)
+    return {
+        "initial_state": initial,
+        "state": initial,
+        "moves": [],
+        "states": [initial],
+        "history": [],
+        "visited": {initial},
+        "repetitions": 0,
+        "seeds": [],
+        "retrievals": [],
+        "error": None,
+        "status": "move_limit",
+    }
+
+
 def play_game(initial_state, temperature, seed=0, rag=False, examples=None,
               ask=None, max_moves=MAX_MOVES, case_index=0, difficulty=None,
               on_step=None, retrieval_k=2, strategy=None):
