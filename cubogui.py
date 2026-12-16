@@ -978,3 +978,43 @@ class CubeApp:
             put(("bench_error", f"erro inesperado: {exc}"))
         finally:
             put(("bench_finished",))
+
+    def _schedule_poll(self):
+        if self._poll_id is None:
+            self._poll_id = self.root.after(50, self._poll_messages)
+
+    def _poll_messages(self):
+        self._poll_id = None
+        while True:
+            try:
+                message = self._messages.get_nowait()
+            except queue.Empty:
+                break
+            self._handle_message(message)
+        if self.busy is not None:
+            self._schedule_poll()
+
+    def _handle_message(self, message):
+        kind = message[0]
+        if kind == "game_attempt":
+            _, attempt, total = message
+            if total > 1:
+                self._append_log(f"— tentativa {attempt}/{total} —", "muted")
+        elif kind == "game_step":
+            self._handle_step(message[1])
+        elif kind == "game_finished":
+            self._handle_game_finished(message[1])
+        elif kind == "game_error":
+            self._handle_game_error(message[1])
+        elif kind == "game_done":
+            self.play_button.configure(text="Jogar partida")
+            self._set_busy(None)
+        elif kind == "bench_progress":
+            _, done, total, record = message
+            self._handle_bench_progress(done, total, record)
+        elif kind == "bench_done":
+            self._handle_bench_done(message[1])
+        elif kind == "bench_error":
+            self._set_bench_status(message[1], DANGER)
+        elif kind == "bench_finished":
+            self._set_busy(None)
