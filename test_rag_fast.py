@@ -198,3 +198,34 @@ class FastStrategyTests(unittest.TestCase):
         self.assertEqual(second["avoid"], [])
         self.assertEqual(first["allowed_moves"], list(cube.MOVES))
         self.assertEqual(first["retrieved"], second["retrieved"])
+
+
+class FastPlayGameTests(unittest.TestCase):
+
+    def test_play_game_uses_strategy_and_accepts_move_in_avoid(self):
+        fast = rags.load("fast")
+        initial = scramble("R")
+        replies = iter(["R", "R'"])
+        prompts = []
+
+        def fake_ask(prompt, temperature, seed, model, timeout):
+            prompts.append(prompt)
+            return next(replies)
+
+        game = agent.play_game(
+            initial, 0.0, seed=1, rag=True, examples=agent.load_examples(),
+            ask=fake_ask, max_moves=2, strategy=fast)
+        self.assertEqual(game["status"], "move_limit")
+        self.assertEqual(game["moves"], ["R", "R'"])
+        self.assertEqual(len(game["history"]), 2)
+        second = game["history"][1]
+        self.assertTrue(second["valid"])
+        self.assertEqual(second["move"], "R'")
+        self.assertTrue(second["repeated"])
+        self.assertIn("R'", second["avoid"])
+        self.assertEqual(second["strategy"], "Hybrid (Fast)")
+        self.assertFalse(second["debug"]["cycle_relaxed"])
+        self.assertIn("Avoid these moves: R'", prompts[1])
+        json.dumps(game["history"], ensure_ascii=False, sort_keys=True)
+        for entry in game["retrievals"]:
+            self.assertLessEqual(len(entry), 2)
