@@ -1439,10 +1439,10 @@ class FinalScreenTests(unittest.TestCase):
             "partida final", "modelo: qwen2.5:3b", "temperatura: 0.5",
             "semente: 42", "RAG: ligado", "exemplos recuperados: #3 (8 pts), #6 (8 pts)",
             "sequência completa: R' U'", "mínimo: 2 giro(s)",
-            "giros usados: 2", "extras: 0", "repetições: 0",
-            "cubo montado: sim (confirmado pelo simulador)",
-            "validação: cada resposta aceita era um giro válido",
-            "motivo do fim: solução confirmada pelo simulador",
+            "usados: 2", "extras: 0", "repetiu: 0 vez(es)",
+            "cubo resolvido: sim (o Python confirmou)",
+            "validação: todos os giros eram válidos e o cubo ficou resolvido",
+            "motivo do fim: o cubo foi resolvido",
         ):
             self.assertIn(expected, screen)
         self.assertIn("inicial", screen)
@@ -1453,10 +1453,10 @@ class FinalScreenTests(unittest.TestCase):
         screen = cuboeval.render_final_screen(game, color=False, width=80)
         self.assertIn("sequência completa: R' R R' U'", screen)
         self.assertIn("mínimo: 2 giro(s)", screen)
-        self.assertIn("giros usados: 4", screen)
+        self.assertIn("usados: 4", screen)
         self.assertIn("extras: 2", screen)
-        self.assertIn("repetições: 2", screen)
-        self.assertIn("cubo montado: sim", screen)
+        self.assertIn("repetiu: 2 vez(es)", screen)
+        self.assertIn("cubo resolvido: sim", screen)
 
     def test_unsolved_limit_never_claims_a_solved_cube(self):
         game = agent.play_game(self.INITIAL, 0.0, seed=1, difficulty=2,
@@ -1465,28 +1465,29 @@ class FinalScreenTests(unittest.TestCase):
         self.assertEqual(game["status"], "move_limit")
         self.assertIn("sequência completa: U U U U U U U U", screen)
         self.assertIn("mínimo: 2 giro(s)", screen)
-        self.assertIn("giros usados: 8", screen)
+        self.assertIn("usados: 8", screen)
         self.assertIn("extras: —", screen)
-        self.assertIn("cubo montado: não", screen)
-        self.assertNotIn("cubo montado: sim", screen)
-        self.assertIn("motivo do fim: limite de 8 giros atingido sem solução", screen)
+        self.assertIn("cubo resolvido: não", screen)
+        self.assertNotIn("cubo resolvido: sim", screen)
+        self.assertIn("validação: os 8 giros eram válidos, mas o cubo não ficou resolvido", screen)
+        self.assertIn("motivo do fim: acabaram os 8 giros", screen)
 
     def test_invalid_response_final_screen_explains_the_stop(self):
         game = agent.play_game(self.INITIAL, 0.0, seed=1, difficulty=2,
                                ask=lambda *args, **kwargs: "R.")
         screen = cuboeval.render_final_screen(game, color=False, width=80)
         self.assertIn("sequência completa: —", screen)
-        self.assertIn("giros usados: 0", screen)
-        self.assertIn("cubo montado: não", screen)
+        self.assertIn("usados: 0", screen)
+        self.assertIn("cubo resolvido: não", screen)
         self.assertIn("resposta inválida", screen)
-        self.assertIn("motivo do fim: resposta inválida do modelo", screen)
+        self.assertIn("motivo do fim: o modelo não devolveu um giro válido", screen)
 
     def test_solved_line_requires_simulator_confirmation(self):
         game = self.solved_game(["R'", "U'"])
         forged = dict(game, status="solved", states=[self.INITIAL, self.INITIAL],
                       moves=["R'"], total_moves=1)
         screen = cuboeval.render_final_screen(forged, color=False, width=80)
-        self.assertIn("cubo montado: não", screen)
+        self.assertIn("cubo resolvido: não", screen)
 
     def test_run_game_screen_ends_with_the_final_screen(self):
         import io
@@ -1501,7 +1502,7 @@ class FinalScreenTests(unittest.TestCase):
         self.assertEqual(output.count("CUBO 2×2 · você escolhe, o Qwen joga"), 4)
         self.assertEqual(output.count("partida final"), 1)
         self.assertTrue(output.rstrip().endswith(
-            "motivo do fim: solução confirmada pelo simulador"))
+            "motivo do fim: o cubo foi resolvido"))
         self.assertNotIn("\033[2J", output)
 
 
@@ -1584,8 +1585,8 @@ class CommandLineTests(unittest.TestCase):
             self.assertEqual(len(games), 1)
             self.assertEqual(games[0]["status"], "solved")
             self.assertIn("partida final", output)
-            self.assertIn("cubo montado: sim", output)
-            self.assertIn("motivo do fim: solução confirmada pelo simulador", output)
+            self.assertIn("cubo resolvido: sim", output)
+            self.assertIn("motivo do fim: o cubo foi resolvido", output)
             self.assertIn("RAG: " + ("ligado" if rag_value == "on" else "desligado"),
                           output)
             if rag_value == "on":

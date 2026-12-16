@@ -107,9 +107,9 @@ def render_pair(initial, current, color=False, width=None):
 
 
 STATUS_REASONS = {
-    "solved": "solução confirmada pelo simulador",
-    "invalid_response": "resposta inválida do modelo",
-    "move_limit": "limite de 8 giros atingido sem solução",
+    "solved": "o cubo foi resolvido",
+    "invalid_response": "o modelo não devolveu um giro válido",
+    "move_limit": "acabaram os 8 giros",
 }
 
 
@@ -131,12 +131,12 @@ def render_final_screen(game, color=False, width=None):
     if extras is None and status == "solved" and minimum is not None:
         extras = total - minimum
     if status == "solved":
-        validation = ("validação: cada resposta aceita era um giro válido; "
-                      "estado final conferido pelo simulador")
+        validation = "validação: todos os giros eram válidos e o cubo ficou resolvido"
     elif status == "invalid_response":
         validation = "validação: " + (game.get("error") or "resposta inválida")
     else:
-        validation = f"validação: {total} giros válidos aplicados; cubo não resolvido"
+        validation = (f"validação: os {total} giros eram válidos, "
+                      "mas o cubo não ficou resolvido")
     retrieval = game["retrievals"][0] if game.get("retrievals") else []
     sequence = " ".join(game["moves"]) if game["moves"] else DASH
     lines = [
@@ -151,9 +151,9 @@ def render_final_screen(game, color=False, width=None):
         "",
         "sequência completa: " + sequence,
         f"mínimo: {minimum if minimum is not None else DASH} giro(s)  ·  "
-        f"giros usados: {total}  ·  extras: {extras if extras is not None else DASH}",
-        f"repetições: {game.get('repetitions', 0)}",
-        "cubo montado: " + ("sim (confirmado pelo simulador)" if confirmed else "não"),
+        f"usados: {total}  ·  extras: {extras if extras is not None else DASH}",
+        f"repetiu: {game.get('repetitions', 0)} vez(es)",
+        "cubo resolvido: " + ("sim (o Python confirmou)" if confirmed else "não"),
         validation,
         "motivo do fim: " + STATUS_REASONS.get(status, status),
     ]
