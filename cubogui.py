@@ -809,3 +809,40 @@ class CubeApp:
             except (OSError, ValueError):
                 return None
         return self._examples
+
+    def _set_status(self, text, color):
+        self.status_title.configure(text=text, fg=color)
+
+    def _clear_log(self):
+        self.log_text.configure(state="normal")
+        self.log_text.delete("1.0", "end")
+        self.log_text.configure(state="disabled")
+
+    def _append_log(self, text, tag=None):
+        self.log_text.configure(state="normal")
+        if tag:
+            self.log_text.insert("end", text + "\n", tag)
+        else:
+            self.log_text.insert("end", text + "\n")
+        self.log_text.see("end")
+        self.log_text.configure(state="disabled")
+
+    def _sort_cube(self):
+        if self.busy:
+            return
+        self.seed.set(str(random.randrange(0, 10000)))
+
+    def _set_busy(self, kind):
+        self.busy = kind
+        enabled = kind is None
+        for widget in (self.temp_entry, self.attempts_spin, self.seed_entry,
+                       self.bench_seed_entry, self.bench_output_entry,
+                       self.sort_button, self.play_button, self.run_bench_button,
+                       self.resume_check):
+            widget.state(["!disabled"] if enabled else ["disabled"])
+        self.difficulty_seg.set_enabled(enabled)
+        self.rag_seg.set_enabled(enabled)
+
+    def _game_error(self, message):
+        self._set_status("Não deu para começar", DANGER)
+        self.retrieved_label.configure(text=message, fg=DANGER)
