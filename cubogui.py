@@ -508,3 +508,54 @@ class CubeApp:
             borderwidth=0)
         style.map("App.Treeview.Heading", background=[("active", TRACK)])
         style.layout("App.Treeview", [("Treeview.treearea", {"sticky": "nswe"})])
+
+    def _card(self, parent):
+        return tk.Frame(parent, bg=PANEL, highlightthickness=1,
+                        highlightbackground=BORDER, highlightcolor=BORDER)
+
+    def _build(self):
+        header = tk.Frame(self.root, bg=BG)
+        header.pack(fill="x", padx=16, pady=(12, 8))
+        brand = tk.Frame(header, bg=BG)
+        brand.pack(side="left", anchor="w")
+        tk.Label(brand, text="evalcube", font=self.font_display, fg=INK,
+                 bg=BG).pack(anchor="w")
+        tk.Label(brand, text="cubo 2×2 · você escolhe, o Qwen joga",
+                 font=self.font_small, fg=MUTED, bg=BG).pack(anchor="w")
+
+        nav = tk.Frame(header, bg=PANEL, highlightthickness=1,
+                       highlightbackground=BORDER_SOFT)
+        nav.pack(side="right", anchor="center")
+        self.tab_buttons = {}
+        for name, label in (("partida", "Partida"), ("benchmark", "Benchmark")):
+            button = tk.Button(
+                nav, text=label, font=self.font_tab, bd=0, relief="flat",
+                highlightthickness=0, padx=18, pady=7, cursor="hand2",
+                command=lambda n=name: self.show_tab(n))
+            button.pack(side="left")
+            self.tab_buttons[name] = button
+
+        self.content = tk.Frame(self.root, bg=BG)
+        self.content.pack(fill="both", expand=True, padx=16, pady=(0, 12))
+        self.content.rowconfigure(0, weight=1)
+        self.content.columnconfigure(0, weight=1)
+        self.tabs = {}
+        for name in ("partida", "benchmark"):
+            frame = tk.Frame(self.content, bg=BG)
+            frame.grid(row=0, column=0, sticky="nsew")
+            self.tabs[name] = frame
+        self._build_partida(self.tabs["partida"])
+        self._build_benchmark(self.tabs["benchmark"])
+        self.show_tab("partida")
+
+    def show_tab(self, name):
+        self.tabs[name].tkraise()
+        self.active_tab = name
+        for key, button in self.tab_buttons.items():
+            if key == name:
+                button.configure(bg="#1d2330", fg=INK,
+                                 activebackground="#1d2330", activeforeground=INK,
+                                 font=self.font_tab_active)
+            else:
+                button.configure(bg=PANEL, fg=MUTED, activebackground=TRACK,
+                                 activeforeground=INK, font=self.font_tab)
