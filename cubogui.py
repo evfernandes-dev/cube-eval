@@ -233,6 +233,36 @@ def check_compare_records(records, cases, seed, temperature,
     return done
 
 
+def _compare_game_result(game, side, case, strategy_key, strategy_name,
+                         temperature, seed):
+    """Fecha o dicionário de resultado de um lado da comparação."""
+    moves = list(game["moves"])
+    extra_moves = None
+    if game["status"] == "solved":
+        extra_moves = len(moves) - int(case["distance"])
+    return {
+        "initial_state": game["initial_state"],
+        "temperature": temperature,
+        "seed": seed,
+        "model": agent.MODEL,
+        "difficulty": int(case["distance"]),
+        "side": side,
+        "strategy": strategy_key,
+        "strategy_name": strategy_name,
+        "moves": moves,
+        "states": list(game["states"]),
+        "history": list(game["history"]),
+        "status": game["status"],
+        "total_moves": len(moves),
+        "repetitions": int(game["repetitions"]),
+        "extra_moves": extra_moves,
+        "limit": int(agent.MAX_MOVES),
+        "seeds": list(game["seeds"]),
+        "retrievals": list(game["retrievals"]),
+        "error": game["error"],
+    }
+
+
 
 
 def face_grid(state):
