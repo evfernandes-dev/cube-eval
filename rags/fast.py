@@ -58,3 +58,26 @@ def _uniform_faces(state):
     """Conta faces (grupos de 4) com os quatro adesivos da mesma cor."""
     return sum(1 for start in range(0, 24, 4)
                if len(set(state[start:start + 4])) == 1)
+
+
+def _simulation_score(state, visited):
+    """Heurística do estado simulado; devolve números prontos para o debug."""
+    solved = cube.is_solved(state)
+    corner_score = agent.similarity(state, cube.SOLVED)
+    sticker_score = _sticker_matches(state, cube.SOLVED)
+    uniform = _uniform_faces(state)
+    penalty = CYCLE_PENALTY if state in visited else 0
+    heuristic = (CORNER_WEIGHT * corner_score
+                 + STICKER_WEIGHT * sticker_score
+                 + UNIFORM_FACE_WEIGHT * uniform
+                 - penalty)
+    if solved:
+        heuristic += SOLVED_BONUS
+    return {
+        "solved": solved,
+        "corner_similarity_solved": corner_score,
+        "stickers_solved": sticker_score,
+        "uniform_faces": uniform,
+        "cycle_penalty": penalty,
+        "heuristic": heuristic,
+    }
