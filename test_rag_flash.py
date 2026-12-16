@@ -112,3 +112,10 @@ class FlashStrategyTests(unittest.TestCase):
         self.assertTrue(result["debug"]["cycle"]["fallback_all_visited"])
         self.assertIn("todos os giros", " ".join(result["debug"]["notes"]))
         json.dumps(result["debug"])
+
+    def test_debug_is_json_serializable_without_examples(self):
+        examples = agent.load_examples()
+        result = flash.select(QUERY, examples, {QUERY})
+        text = json.dumps(result["debug"])
+        self.assertEqual(json.loads(text), result["debug"])
+        self.assertNotIn("Example(", text)
