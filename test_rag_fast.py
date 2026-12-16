@@ -178,3 +178,14 @@ class FastStrategyTests(unittest.TestCase):
         self.assertGreaterEqual(len(result["retrieved"]), 1)
         self.assertLessEqual(len(result["retrieved"]), 2)
         json.dumps(result["debug"], ensure_ascii=False)
+
+    def test_empty_examples_and_identical_examples(self):
+        state = scramble("R")
+        same = agent.Example(1, state, "U", cube.apply_move(state, "U"))
+        for examples in ([], [same]):
+            result = self.fast.select(state, examples, {state})
+            self.assertEqual(result["retrieved"], [])
+            self.assertEqual(result["debug"]["candidates"], [])
+            self.assertEqual(result["avoid"], [])
+            self.assertEqual(result["allowed_moves"], list(cube.MOVES))
+            json.dumps(result["debug"], ensure_ascii=False)
