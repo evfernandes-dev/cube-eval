@@ -94,5 +94,109 @@ class CubeGeometryTests(unittest.TestCase):
                             for x, y in result))
 
 
+@unittest.skipIf(tk is None, "tkinter indisponível")
+class CubeAppTests(unittest.TestCase):
+
+    def setUp(self):
+        self.root = require_display(self)
+        self.root.withdraw()
+        self.addCleanup(self._destroy)
+
+    def _destroy(self):
+        try:
+            self.root.destroy()
+        except tk.TclError:
+            pass
+
+    def make_app(self, ask=None, info=None):
+        app = cubogui.CubeApp(self.root, ask=ask, info=info)
+        self.root.update_idletasks()
+        return app
+
+    def pump(self, app, timeout=5.0):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            self.root.update()
+            if app.busy is None and app._messages.empty():
+                self.root.update()
+                if app.busy is None:
+                    return
+            time.sleep(0.01)
+        self.fail("a interface não terminou a tarefa em segundo plano")
+
+    def configure_fake_game(self, app, difficulty=1, seed="42", rag="off"):
+        app.difficulty.set(difficulty)
+        app.rag.set(rag)
+        app.temperature.set("0.5")
+        app.seed.set(seed)
+        app.attempts.set("1")
+        self.root.update()
+
+    def test_default_preview_matches_state_for_difficulty(self):
+        app = self.make_app()
+        expected = cuboeval.state_for_difficulty(2, 42)
+        self.assertEqual(app.initial_state, expected)
+        self.assertEqual(app.current_state, expected)
+        self.assertEqual(len(app.viewer.canvas.find_all()), 16)
+        self.assertEqual(app.viewer.state, expected)
+        self.assertEqual(app.viewer.caption, "INICIAL")
+        self.assertEqual(app.status_title.cget("text"), "Pronto para jogar")
+        self.assertEqual(app.difficulty_seg.get(), 2)
+        self.assertEqual(app.rag_seg.get(), "2")
+        self.assertEqual(
+            sorted(app.rag_seg._buttons.keys()),
+            ["1", "2", "3", "all", "off"])
+        self.assertFalse(hasattr(app.viewer, "left_canvas"))
+        self.assertFalse(hasattr(app.viewer, "right_canvas"))
+
+    def test_changing_seed_and_difficulty_updates_preview(self):
+        app = self.make_app()
+        app.seed.set("7")
+        expected = cuboeval.state_for_difficulty(2, 7)
+        self.assertEqual(app.initial_state, expected)
+        self.assertEqual(app.current_state, expected)
+        app.difficulty.set(1)
+        expected_one = cuboeval.state_for_difficulty(1, 7)
+        self.assertEqual(app.initial_state, expected_one)
+        app.rag.set("off")
+        self.assertIn("exemplos recuperados: —", app.retrieved_label.cget("text"))
+
+    def test_sort_cube_changes_seed_and_keeps_preview_consistent(self):
+        app = self.make_app()
+        app._sort_cube()
+        seed = cuboeval.parse_seed(app.seed.get())
+        expected = cuboeval.state_for_difficulty(2, seed)
+        self.assertEqual(app.initial_state, expected)
+
+    def test_drag_rotates_cube_and_double_click_resets(self):
+        app = self.make_app()
+        viewer = app.viewer
+        start_yaw, start_pitch = viewer.yaw, viewer.pitch
+        press = types.SimpleNamespace(x=200, y=200)
+        move = types.SimpleNamespace(x=260, y=215)
+        release = types.SimpleNamespace(x=260, y=215)
+        viewer._press(press)
+        viewer._drag(move)
+        self.assertAlmostEqual(viewer.yaw, start_yaw + 60 * 0.012)
+        self.assertAlmostEqual(viewer.pitch, start_pitch + 15 * 0.012)
+        viewer._release(release)
+        viewer._cancel_spin()
+        self.assertEqual(len(viewer.canvas.find_all()), 16)
+        viewer.reset_view()
+        self.assertEqual(viewer.yaw, cubogui.DEFAULT_YAW)
+        self.assertEqual(viewer.pitch, cubogui.DEFAULT_PITCH)
+        self.assertEqual(viewer.zoom, 1.0)
+
+    def test_wheel_zoom_is_clamped(self):
+        app = self.make_app()
+        viewer = app.viewer
+        for _ in range(40):
+            viewer._wheel(120)
+        self.assertLessEqual(viewer.zoom, 1.6)
+        for _ in range(80):
+            viewer._wheel(-120)
+        self.assertGreaterEqual(viewer.zoom, 0.65)
+
+
 if __name__ == "__main__":
     unittest.main()
