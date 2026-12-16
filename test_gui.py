@@ -521,5 +521,64 @@ class CompareTabTests(unittest.TestCase):
         self.assertEqual(result["right_strategy"], "fast")
         self.assertEqual(result["winner"], "tie")
 
+    def test_steps_alternate_between_sides(self):
+        replies = iter(["U", "R", "U'", "R'", "?", "?"])
+        calls = []
+
+        def fake_ask(prompt, **kwargs):
+            calls.append((kwargs["seed"], kwargs["temperature"]))
+            return next(replies)
+
+        app = self.make_app(ask=fake_ask)
+        app.compare_difficulty.set("3")
+        app.compare_temperature.set("0.5")
+        app.compare_seed.set("42")
+        self.root.update()
+        app.start_compare()
+        self.pump(app)
+        self.assertEqual([seed for seed, _temp in calls],
+                         [43, 43, 44, 44, 45, 45])
+        self.assertTrue(all(temp == 0.5 for _seed, temp in calls))
+        result = app.last_compare
+        left = result["left_games"][0]
+        right = result["right_games"][0]
+        self.assertEqual(left["moves"], ["U", "U'"])
+        self.assertEqual(right["moves"], ["R", "R'"])
+        self.assertEqual(left["status"], "invalid_response")
+        self.assertEqual(right["status"], "invalid_response")
+        self.assertEqual(len(left["history"]), 3)
+        self.assertEqual(len(right["history"]), 3)
+
+    def test_copy_rate_calculation(self):
+        examples = [
+            agent.Example(1, cube.SOLVED, "U",
+                          cube.apply_move(cube.SOLVED, "U")),
+            agent.Example(2, cube.SOLVED, "R",
+                          cube.apply_move(cube.SOLVED, "R")),
+        ]
+        game = {"history": [
+            {"move": "U", "retrieved": [{"number": 1, "score": 4}]},
+            {"move": "R", "retrieved": [{"number": 1, "score": 3}]},
+            {"move": "R", "retrieved": [{"number": 2, "score": 2}]},
+            {"move": "U", "retrieved": []},
+            {"move": None, "retrieved": [{"number": 1, "score": 1}]},
+        ]}
+        self.assertEqual(cubogui.compare_copy_stats(game, examples), (2, 3))
+        stats = cubogui.compare_stats([
+            {"status": "solved", "total_moves": 2, "repetitions": 1,
+             "difficulty": 1, "history": game["history"]},
+        ], examples)
+        self.assertEqual(stats["copy_copies"], 2)
+        self.assertEqual(stats["copy_opportunities"], 3)
+        self.assertAlmostEqual(stats["copy_rate"], 2 / 3)
+        app = self.make_app()
+        app._show_compare_scoreboard({
+            "left_stats": stats, "right_stats": cubogui.compare_stats([]),
+            "winner": "left", "left_strategy": "flash",
+            "right_strategy": "fast",
+        })
+        self.assertIn("Cópia: 2/3 (66.7%)",
+                      app.compare_left_score_label.cget("text"))
+
 if __name__ == "__main__":
     unittest.main()
