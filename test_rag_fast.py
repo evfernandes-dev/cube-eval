@@ -90,3 +90,39 @@ class FastStrategyTests(unittest.TestCase):
         self.assertEqual([item["number"]
                           for item in result["debug"]["candidates"]],
                          [3, 9])
+
+    def test_hybrid_signals_and_fused_ranking_are_logged(self):
+        state = scramble("R", "U", "F'")
+        result = self.fast.select(state, self.examples, {state})
+        debug = result["debug"]
+        self.assertEqual(debug["rrf_k"], self.fast.RRF_K)
+        candidates = debug["candidates"]
+        expected_count = len([example for example in self.examples
+                              if example.state != state])
+        self.assertEqual(len(candidates), expected_count)
+        for item in candidates:
+            self.assertGreaterEqual(item["corner_similarity"], 0)
+            self.assertLessEqual(item["corner_similarity"], 16)
+            self.assertGreaterEqual(item["sticker_matches"], 0)
+            self.assertLessEqual(item["sticker_matches"], 24)
+            self.assertGreater(item["rank_corner"], 0)
+            self.assertGreater(item["rank_sticker"], 0)
+            self.assertGreater(item["hybrid_score"], 0)
+        keys = [(-item["hybrid_score"], -item["corner_similarity"],
+                 -item["sticker_matches"], item["number"])
+                for item in candidates]
+        self.assertEqual(keys, sorted(keys))
+        self.assertEqual(debug["rerank_pool"],
+                         [item["number"] for item in candidates
+                          if item["in_simulation_pool"]])
+        self.assertLessEqual(len(debug["rerank_pool"]),
+                             self.fast.SIMULATION_POOL)
+        pool = [item for item in candidates if item["in_simulation_pool"]]
+        ordered = sorted(pool, key=lambda item: (
+            -item["heuristic"], -item["hybrid_score"],
+            -item["corner_similarity"], -item["sticker_matches"],
+            item["number"]))
+        self.assertEqual(debug["reranked"],
+                         [item["number"] for item in ordered])
+        self.assertEqual(debug["retrieved"],
+                         [example.number for example, _ in result["retrieved"]])
