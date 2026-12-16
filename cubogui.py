@@ -1933,6 +1933,43 @@ class CubeApp:
         run_compare(params, stop_event=stop_event,
                     emit=self._messages.put, ask=self.ask)
 
+    def _handle_compare_case_start(self, case_index, total_cases, case):
+        initial = case["state"]
+        for side in ("left", "right"):
+            self._compare_clear_log(side)
+            self._compare_viewer(side).set_state(initial, "INICIAL", MUTED)
+            self._compare_stats_label(side).configure(
+                text="giro atual: —   ·   giros: 0/8   ·   repetições: 0")
+        label = case.get("case_id") or f"caso {case_index + 1}"
+        self._set_compare_status(
+            f"Comparando… caso {case_index + 1}/{total_cases} · {label} · "
+            f"dificuldade {case.get('distance', '?')}", INK)
+        for side in ("left", "right"):
+            self._compare_append_log(
+                side, f"caso {label} · dificuldade {case['distance']}",
+                "muted")
+
+    def _handle_compare_step(self, side, event):
+        state = event["state"]
+        moves = event["moves"]
+        step = event["step"]
+        repetitions = event["repetitions"]
+        last = moves[-1]
+        retrieved = event.get("retrieved") or []
+        self._compare_viewer(side).set_state(
+            state, f"JOGADA {step} · {last}", ACCENT)
+        self._compare_stats_label(side).configure(
+            text=f"giro atual: {last}   ·   giros: {step}/{agent.MAX_MOVES}"
+                 f"   ·   repetições: {repetitions}")
+        line = (f"{step}. {last}  →  giros {step}/{agent.MAX_MOVES} · "
+                f"repetições {repetitions}")
+        if retrieved:
+            line += " · exemplos: " + cuboeval.format_examples(retrieved)
+        if event.get("status") == "solved":
+            self._compare_append_log(side, line + " · resolvido!", "ok")
+        else:
+            self._compare_append_log(side, line)
+
 
 def enable_dpi_awareness():
     if os.name != "nt":
