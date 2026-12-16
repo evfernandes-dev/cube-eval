@@ -42,3 +42,10 @@ def _uniform_faces(state):
     """Conta faces com os quatro adesivos da mesma cor (0 a 6)."""
     return sum(1 for start in range(0, 24, 4)
                if len(set(state[start:start + 4])) == 1)
+
+
+def _simulation_heuristic(state):
+    """Heurística do estado simulado: adesivos resolvidos + faces uniformes."""
+    aligned = sum(1 for a, b in zip(state, cube.SOLVED) if a == b)
+    faces = _uniform_faces(state)
+    return aligned + 4 * faces, aligned, faces
