@@ -559,3 +559,96 @@ class CubeApp:
             else:
                 button.configure(bg=PANEL, fg=MUTED, activebackground=TRACK,
                                  activeforeground=INK, font=self.font_tab)
+
+    def _build_partida(self, tab):
+        tab.columnconfigure(0, weight=1)
+        tab.rowconfigure(1, weight=1)
+
+        strip = self._card(tab)
+        strip.grid(row=0, column=0, sticky="ew")
+        form = tk.Frame(strip, bg=PANEL)
+        form.pack(fill="x", padx=14, pady=10)
+        form.columnconfigure(5, weight=1)
+
+        def field_label(text, column):
+            tk.Label(form, text=text, font=self.font_tag, fg=SOFT,
+                     bg=PANEL).grid(row=0, column=column, sticky="w",
+                                    padx=(0, 14), pady=(0, 4))
+
+        field_label("DIFICULDADE", 0)
+        self.difficulty_seg = Segmented(
+            form, self.difficulty, [(1, "1"), (2, "2"), (3, "3")],
+            font=self.font_small_bold)
+        self.difficulty_seg.grid(row=1, column=0, sticky="w", padx=(0, 14))
+
+        field_label("RAG · EXEMPLOS", 1)
+        self.rag_seg = Segmented(
+            form, self.rag,
+            [("off", "off"), ("1", "1"), ("2", "2"), ("3", "3"),
+             ("all", "todos")],
+            font=self.font_small_bold)
+        self.rag_seg.grid(row=1, column=1, sticky="w", padx=(0, 14))
+
+        field_label("TEMPERATURA", 2)
+        self.temp_entry = ttk.Entry(form, textvariable=self.temperature,
+                                    width=6, style="Field.TEntry",
+                                    font=self.font_mono)
+        self.temp_entry.grid(row=1, column=2, sticky="w", padx=(0, 14))
+
+        field_label("SEMENTE", 3)
+        seed_box = tk.Frame(form, bg=PANEL)
+        seed_box.grid(row=1, column=3, sticky="w", padx=(0, 14))
+        self.seed_entry = ttk.Entry(seed_box, textvariable=self.seed, width=7,
+                                    style="Field.TEntry", font=self.font_mono)
+        self.seed_entry.pack(side="left")
+        self.sort_button = ttk.Button(seed_box, text="sortear",
+                                      style="Secondary.TButton",
+                                      command=self._sort_cube)
+        self.sort_button.pack(side="left", padx=(6, 0))
+
+        field_label("TENTATIVAS", 4)
+        self.attempts_spin = ttk.Spinbox(
+            form, from_=1, to=5, textvariable=self.attempts, width=4,
+            style="Field.TSpinbox", font=self.font_mono)
+        self.attempts_spin.grid(row=1, column=4, sticky="w", padx=(0, 14))
+
+        self.play_button = ttk.Button(form, text="Jogar partida",
+                                      style="Primary.TButton",
+                                      command=self.start_game)
+        self.play_button.grid(row=1, column=6, sticky="e")
+
+        self.viewer = CubeViewer(tab, self.initial_state, self.font_tag)
+        self.viewer.grid(row=1, column=0, sticky="nsew", pady=(10, 0))
+
+        tk.Label(tab, text="arraste para girar · role para ampliar · dois "
+                           "cliques centralizam",
+                 font=self.font_small, fg=SOFT, bg=BG).grid(row=2, column=0,
+                                                            pady=(6, 0))
+
+        bottom = self._card(tab)
+        bottom.grid(row=3, column=0, sticky="ew", pady=(10, 0))
+        inner = tk.Frame(bottom, bg=PANEL)
+        inner.pack(fill="x", padx=14, pady=(10, 12))
+        top = tk.Frame(inner, bg=PANEL)
+        top.pack(fill="x")
+        self.status_title = tk.Label(top, text="Pronto para jogar",
+                                     font=self.font_section, fg=INK, bg=PANEL,
+                                     anchor="w", justify="left")
+        self.status_title.pack(side="left")
+        self.stats_label = tk.Label(top, text="", font=self.font_mono, fg=MUTED,
+                                    bg=PANEL, anchor="e", justify="right")
+        self.stats_label.pack(side="right")
+        self.retrieved_label = tk.Label(inner, text="", font=self.font_small,
+                                        fg=MUTED, bg=PANEL, anchor="w",
+                                        justify="left", wraplength=880)
+        self.retrieved_label.pack(fill="x", pady=(3, 0))
+        self.log_text = tk.Text(
+            inner, height=5, bg=FIELD, fg="#b6bdcc", font=self.font_mono,
+            relief="flat", highlightthickness=1, highlightbackground=BORDER_SOFT,
+            padx=10, pady=8, wrap="word", insertwidth=0)
+        self.log_text.pack(fill="x", pady=(8, 0))
+        self.log_text.tag_configure("muted", foreground=MUTED)
+        self.log_text.tag_configure("ok", foreground=SUCCESS)
+        self.log_text.tag_configure("warn", foreground=WARNING)
+        self.log_text.tag_configure("err", foreground=DANGER)
+        self.log_text.configure(state="disabled")
