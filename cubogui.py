@@ -167,6 +167,7 @@ def draw_cube_3d(canvas, state, yaw, pitch, zoom=1.0):
 
 
 class CubeViewer(tk.Frame):
+    """Cubo 3D com orientação controlada pelo mouse."""
 
     def __init__(self, parent, state, font_tag):
         super().__init__(parent, bg=BG)
@@ -280,6 +281,7 @@ class CubeViewer(tk.Frame):
 
 
 class Segmented(tk.Frame):
+    """Grupo de botões exclusivos com aparência de controle segmentado."""
 
     def __init__(self, parent, variable, options, command=None, *,
                  font=None, bg=FIELD, fg=MUTED, selected_bg=INK,
@@ -360,7 +362,6 @@ class Segmented(tk.Frame):
 
 
 class CubeApp:
-
     def __init__(self, root, ask=None, info=None):
         self.root = root
         self.ask = ask
@@ -1089,3 +1090,134 @@ class CubeApp:
                  else "Erro na partida")
         self._set_status(title, DANGER)
         self._append_log(message, "err")
+
+    def _handle_bench_progress(self, done, total, record):
+        self._set_progress(done, total)
+        names = {"solved": "resolvido", "invalid_response": "inválida",
+                 "move_limit": "limite"}
+        detail = ""
+        if isinstance(record, dict):
+            try:
+                detail = (
+                    f" · {record.get('case_id', '')} · "
+                    f"RAG {'on' if record.get('rag') else 'off'} · "
+                    f"T={float(record.get('temperature', 0)):g} · "
+                    f"{names.get(record.get('status'), record.get('status', ''))}")
+            except (TypeError, ValueError):
+                detail = ""
+        self._set_bench_status(f"Rodando… {done}/{total} partidas{detail}", INK)
+
+    def _handle_bench_done(self, result):
+        records = result.get("records") or []
+        done = result.get("done", len(records))
+        total = result.get("total", BENCHMARK_TOTAL)
+        error = result.get("error")
+        output = result.get("output", self.bench_output.get())
+        seed = self._bench_params[0] if self._bench_params else self.bench_seed.get()
+        self._set_progress(done, total)
+        try:
+            self._show_benchmark_summary(records)
+        except (KeyError, TypeError, ValueError):
+            pass
+        if error is not None:
+            self._set_bench_status(
+                f"falha do serviço: {error} · retome com: "
+                f"{cuboeval.resume_command(seed, output)}", DANGER)
+        elif done == total:
+            self._set_bench_status(
+                f"benchmark completo: {done}/{total} partidas.", SUCCESS)
+        else:
+            self._set_bench_status(
+                f"execução parcial: {done}/{total} partidas · retome com: "
+                f"{cuboeval.resume_command(seed, output)}", WARNING)
+
+    def _show_benchmark_summary(self, records):
+        summary = cuboeval.summarize(records)
+        for item in self.table.get_children():
+            self.table.delete(item)
+        for index, row in enumerate(summary["conditions"]):
+            total = row["total"]
+            if total:
+                solved = (f"{row['solved']}/{total} "
+                          f"({cuboeval.fmt_percent(row['solved'], total)})")
+                repeated = f"{row['repeated_games']}/{total}"
+                invalid = str(row["invalid"])
+            else:
+                solved = repeated = invalid = cuboeval.DASH
+            self.table.insert(
+                "", "end",
+                values=("ligado" if row["rag"] else "desligado",
+                        f"{row['temperature']:.1f}", solved, repeated, invalid,
+                        cuboeval.fmt_number(row["mean_moves"]),
+                        cuboeval.fmt_number(row["mean_extra"])),
+                tags=("odd" if index % 2 else "even",))
+        parts = [f"T={item['temperature']:.1f}: {cuboeval.fmt_delta(item['delta_pp'])}"
+                 for item in summary["comparisons"]]
+        self.rag_effect_label.configure(
+            text="Efeito do RAG (on − off):  " + "   ·   ".join(parts))
+        lines = []
+        for row in summary["conditions"]:
+            label = f"{'on' if row['rag'] else 'off'} T={row['temperature']:.1f}"
+            pieces = [
+                f"{distance}: "
+                f"{cuboeval.fmt_fraction(row['by_difficulty'][distance]['solved'], row['by_difficulty'][distance]['total'])}"
+                for distance in (1, 2, 3)
+            ]
+            lines.append(f"{label:<9} · " + " · ".join(pieces))
+        for label, text in zip(self.distance_labels, lines):
+            label.configure(text=text)
+
+    def _load_existing_benchmark(self):
+        target = Path(self.bench_output.get())
+        if not target.exists():
+            return
+        try:
+            records = agent.load_records(target)
+        except (OSError, ValueError):
+            return
+        if not records:
+            return
+        try:
+            self._show_benchmark_summary(records)
+        except (KeyError, TypeError, ValueError):
+            return
+        done = min(len(records), BENCHMARK_TOTAL)
+        self._set_progress(done, BENCHMARK_TOTAL)
+        if len(records) >= BENCHMARK_TOTAL:
+            self._set_bench_status(
+                f"Benchmark completo no arquivo: {len(records)} registros em {target.name}.",
+                SUCCESS)
+        else:
+            self._set_bench_status(
+                f"{len(records)} registro(s) em {target.name}. Use Retomar para continuar.",
+                MUTED)
+
+
+def enable_dpi_awareness():
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)
+    except Exception:
+        try:
+            import ctypes
+            ctypes.windll.user32.SetProcessDPIAware()
+        except Exception:
+            pass
+
+
+def main():
+    enable_dpi_awareness()
+    try:
+        root = tk.Tk()
+    except tk.TclError as exc:
+        print(f"não consegui abrir a interface: {exc}", file=sys.stderr)
+        return 1
+    CubeApp(root)
+    root.mainloop()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
