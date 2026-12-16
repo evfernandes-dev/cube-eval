@@ -36,3 +36,14 @@ None e dicionários (nada de objetos Example), então é salvável em JSON.
 
 import agent
 import cube
+
+NAME = "Hybrid (Fast)"
+
+MAX_RETRIEVED = 2
+SIMULATION_POOL = 4
+RRF_K = 10
+SOLVED_BONUS = 1000
+CORNER_WEIGHT = 4
+STICKER_WEIGHT = 2
+UNIFORM_FACE_WEIGHT = 5
+CYCLE_PENALTY = 30
