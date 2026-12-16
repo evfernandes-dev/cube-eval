@@ -1018,3 +1018,74 @@ class CubeApp:
             self._set_bench_status(message[1], DANGER)
         elif kind == "bench_finished":
             self._set_busy(None)
+
+    def _handle_step(self, event):
+        state = event["state"]
+        self.current_state = state
+        moves = event["moves"]
+        step = event["step"]
+        repetitions = event["repetitions"]
+        last = moves[-1]
+        retrieved = event.get("retrieved") or []
+        self.viewer.set_state(state, f"JOGADA {step} · {last}", ACCENT)
+        self._set_status(f"Jogada {step}: {last}", INK)
+        self.stats_label.configure(
+            text=f"giro atual: {last}   ·   giros: {step}/{agent.MAX_MOVES}   ·   "
+                 f"repetições: {repetitions}")
+        self.retrieved_label.configure(
+            text="exemplos recuperados: " + cuboeval.format_examples(retrieved),
+            fg=MUTED)
+        line = (f"{step}. {last}  →  giros {step}/{agent.MAX_MOVES} · "
+                f"repetições {repetitions}")
+        if retrieved:
+            line += " · exemplos: " + cuboeval.format_examples(retrieved)
+        if event.get("status") == "solved":
+            self._append_log(line + " · resolvido!", "ok")
+        else:
+            self._append_log(line)
+
+    def _handle_game_finished(self, game):
+        self.last_game = game
+        final_state = game["states"][-1]
+        self.current_state = final_state
+        self.viewer.set_state(final_state, "FINAL", ACCENT)
+        status = game["status"]
+        total = int(game["total_moves"])
+        minimum = cuboeval.game_minimum(game)
+        extras = game.get("extra_moves")
+        if extras is None and minimum is not None and status == "solved":
+            extras = total - minimum
+        if status == "solved":
+            title = f"Resolvido em {total} giro(s)"
+            if extras is not None:
+                title += f" · extras: {extras}"
+            self._set_status(title, SUCCESS)
+            validation = "todos os giros eram válidos e o cubo ficou resolvido"
+            tag = "ok"
+        elif status == "invalid_response":
+            self._set_status("Resposta inválida do modelo", DANGER)
+            validation = game.get("error") or "resposta inválida"
+            tag = "err"
+        else:
+            self._set_status(f"Não resolveu em {total} giros", WARNING)
+            validation = (f"os {total} giros eram válidos, mas o cubo não ficou "
+                          "resolvido")
+            tag = "warn"
+        reason = cuboeval.STATUS_REASONS.get(status, status)
+        self._append_log(f"fim: {reason} · {validation}", tag)
+        sequence = " ".join(game["moves"]) if game["moves"] else cuboeval.DASH
+        extras_text = extras if extras is not None else cuboeval.DASH
+        minimum_text = minimum if minimum is not None else cuboeval.DASH
+        solved_text = "sim" if cube.is_solved(final_state) else "não"
+        self.stats_label.configure(
+            text=f"mínimo: {minimum_text} giro(s)   ·   usados: {total}   ·   "
+                 f"extras: {extras_text}   ·   repetições: {game.get('repetitions', 0)}")
+        self._append_log(
+            f"sequência: {sequence} · mínimo: {minimum_text} · usados: {total} · "
+            f"extras: {extras_text} · cubo resolvido: {solved_text}", "muted")
+
+    def _handle_game_error(self, message):
+        title = ("Falha do serviço" if message.startswith("falha do serviço")
+                 else "Erro na partida")
+        self._set_status(title, DANGER)
+        self._append_log(message, "err")
