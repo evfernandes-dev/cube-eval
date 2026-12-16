@@ -277,3 +277,83 @@ class CubeViewer(tk.Frame):
         draw_cube_3d(self.canvas, self.state, self.yaw, self.pitch, self.zoom)
         self.canvas.create_text(16, 12, anchor="nw", text=self.caption,
                                 fill=self.caption_color, font=self._font_tag)
+
+
+class Segmented(tk.Frame):
+
+    def __init__(self, parent, variable, options, command=None, *,
+                 font=None, bg=FIELD, fg=MUTED, selected_bg=INK,
+                 selected_fg="#0b0c0f", hover="#1a1f2a", border=BORDER,
+                 padx=12, pady=5):
+        super().__init__(parent, bg=border, highlightthickness=0, bd=0)
+        self.variable = variable
+        self.command = command
+        self._colors = {
+            "bg": bg, "fg": fg, "selected_bg": selected_bg,
+            "selected_fg": selected_fg, "hover": hover, "disabled_fg": SOFT,
+        }
+        self._enabled = True
+        self._hovered = None
+        self._inner = tk.Frame(self, bg=bg)
+        self._inner.pack(fill="both", expand=True, padx=1, pady=1)
+        self._buttons = {}
+        for value, label in options:
+            button = tk.Button(
+                self._inner, text=label, font=font, bd=0, relief="flat",
+                highlightthickness=0, padx=padx, pady=pady, cursor="hand2",
+                takefocus=True, command=lambda v=value: self._choose(v))
+            button.pack(side="left", fill="x", expand=True)
+            button.bind("<Enter>", lambda _e, v=value: self._set_hover(v))
+            button.bind("<Leave>", lambda _e, v=value: self._set_hover(None))
+            self._buttons[value] = button
+        if self.variable is not None:
+            self.variable.trace_add("write", self._on_change)
+        self._paint()
+
+    def _is_selected(self, value):
+        try:
+            return self.variable.get() == value
+        except tk.TclError:
+            return False
+
+    def _choose(self, value):
+        if not self._enabled:
+            return
+        if not self._is_selected(value):
+            self.variable.set(value)
+        if self.command is not None:
+            self.command(value)
+
+    def _set_hover(self, value):
+        self._hovered = value
+        self._paint()
+
+    def _on_change(self, *_args):
+        self._paint()
+
+    def _paint(self):
+        colors = self._colors
+        for value, button in self._buttons.items():
+            if not self._enabled:
+                background, foreground = colors["bg"], colors["disabled_fg"]
+            elif self._is_selected(value):
+                background, foreground = colors["selected_bg"], colors["selected_fg"]
+            elif self._hovered == value:
+                background, foreground = colors["hover"], colors["fg"]
+            else:
+                background, foreground = colors["bg"], colors["fg"]
+            button.configure(
+                bg=background, fg=foreground,
+                activebackground=background, activeforeground=foreground,
+                disabledforeground=colors["disabled_fg"],
+                cursor="hand2" if self._enabled else "arrow",
+                state="normal" if self._enabled else "disabled")
+
+    def set_enabled(self, enabled):
+        self._enabled = bool(enabled)
+        if not enabled:
+            self._hovered = None
+        self._paint()
+
+    def get(self):
+        return self.variable.get()
