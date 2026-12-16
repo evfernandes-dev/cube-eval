@@ -878,6 +878,19 @@ class CubeApp:
             lightcolor=[("active", "#1c2230"), ("disabled", "#12151c")],
             darkcolor=[("active", "#1c2230"), ("disabled", "#12151c")])
         style.configure(
+            "Field.TCombobox", fieldbackground=FIELD, background=TRACK,
+            foreground=INK, arrowcolor=MUTED, bordercolor=BORDER,
+            lightcolor=BORDER, darkcolor=BORDER, selectbackground=FIELD,
+            selectforeground=INK, padding=(6, 4), relief="flat")
+        style.map(
+            "Field.TCombobox",
+            fieldbackground=[("readonly", FIELD), ("disabled", "#12151c")],
+            foreground=[("readonly", INK), ("disabled", SOFT)],
+            bordercolor=[("focus", ACCENT)],
+            lightcolor=[("focus", ACCENT)], darkcolor=[("focus", ACCENT)],
+            selectbackground=[("readonly", FIELD)],
+            selectforeground=[("readonly", INK)])
+        style.configure(
             "Card.TCheckbutton", background=PANEL, foreground=MUTED,
             font=self.font_small, focuscolor=PANEL, padding=(0, 4),
             indicatorcolor=FIELD)
