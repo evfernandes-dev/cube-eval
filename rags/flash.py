@@ -63,3 +63,43 @@ def _cycle_filter(clean, visited):
     if not safe:
         return list(cube.MOVES), [], revisiting, True
     return safe, revisiting, revisiting, False
+
+
+def _select_candidates(clean, examples):
+    """Hybrid retrieval + reranking por simulação; devolve candidatos ordenados."""
+    excluded = []
+    pool = []
+    for example in examples:
+        example_state = cube.validate_state(example.state)
+        if example_state == clean:
+            excluded.append(example.number)
+            continue
+        corner = agent.similarity(clean, example_state)
+        exact = _sticker_matches(clean, example_state)
+        pool.append({
+            "example": example,
+            "number": example.number,
+            "move": example.move,
+            "corner": corner,
+            "exact": exact,
+        })
+
+    by_corner = sorted(pool, key=lambda item: (-item["corner"], item["number"]))
+    by_exact = sorted(pool, key=lambda item: (-item["exact"], item["number"]))
+    for rank, item in enumerate(by_corner, start=1):
+        item["corner_rank"] = rank
+    for rank, item in enumerate(by_exact, start=1):
+        item["exact_rank"] = rank
+
+    for item in pool:
+        item["hybrid"] = (1.0 / (RRF_K + item["corner_rank"])
+                          + 1.0 / (RRF_K + item["exact_rank"]))
+        simulated = cube.apply_move(clean, item["move"])
+        sim_score, aligned, faces = _simulation_heuristic(simulated)
+        item["sim_score"] = sim_score
+        item["sim_aligned"] = aligned
+        item["sim_faces"] = faces
+        item["final"] = sim_score + item["hybrid"]
+
+    pool.sort(key=lambda item: (-item["final"], item["number"]))
+    return pool, excluded
