@@ -156,6 +156,21 @@ def select(state, examples, visited):
                     "cycle_penalty": None,
                     "heuristic": None,
                 })
+        reranked = sorted(
+            pool_indices,
+            key=lambda i: (-scored[i]["heuristic"],
+                           -scored[i]["hybrid_score"],
+                           -scored[i]["corner_similarity"],
+                           -scored[i]["sticker_matches"],
+                           scored[i]["number"], scored[i]["index"]))
+        retrieved = [(scored[i]["example"], scored[i]["heuristic"])
+                     for i in reranked[:MAX_RETRIEVED]]
+        notes.append(
+            f"{len(scored)} candidato(s) pontuado(s) por cantos e adesivos; "
+            f"pool de simulação: top {len(pool_indices)} do híbrido")
+        notes.append(
+            "reranking pelo estado simulado (resolvido > cantos > adesivos > "
+            "faces uniformes; penalidade para estado visitado)")
     avoid = []
     allowed_moves = list(cube.MOVES)
     cycle_relaxed = False
@@ -166,6 +181,8 @@ def select(state, examples, visited):
         "candidate_count": len(scored),
         "excluded_same_state": excluded,
         "rerank_pool": [scored[i]["number"] for i in pool_indices],
+        "reranked": [scored[i]["number"] for i in reranked],
+        "retrieved": [example.number for example, _score in retrieved],
         "notes": notes,
     }
     return {
