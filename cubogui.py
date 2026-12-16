@@ -357,3 +357,93 @@ class Segmented(tk.Frame):
 
     def get(self):
         return self.variable.get()
+
+
+class CubeApp:
+
+    def __init__(self, root, ask=None, info=None):
+        self.root = root
+        self.ask = ask
+        self.info = info
+        self.busy = None
+        self._messages = queue.Queue()
+        self._poll_id = None
+        self._examples = None
+        self._bench_params = None
+        self.active_tab = "partida"
+        self.last_game = None
+        self.initial_state = cube.SOLVED
+        self.current_state = cube.SOLVED
+        self.difficulty = tk.IntVar(value=2)
+        self.rag = tk.StringVar(value="2")
+        self.temperature = tk.StringVar(value="0.5")
+        self.seed = tk.StringVar(value="42")
+        self.attempts = tk.StringVar(value="1")
+        self.bench_seed = tk.StringVar(value=str(agent.BENCHMARK_SEED))
+        self.bench_output = tk.StringVar(value=str(DEFAULT_OUTPUT))
+        self.bench_resume = tk.BooleanVar(value=True)
+        try:
+            self._scale = max(1.0, self.root.winfo_fpixels("1i") / 96.0)
+        except tk.TclError:
+            self._scale = 1.0
+        self._setup_fonts()
+        self._setup_window()
+        self._setup_style()
+        self._build()
+        self._wire_preview()
+        self._refresh_preview()
+        self._show_benchmark_summary([])
+        self._load_existing_benchmark()
+
+    def _setup_fonts(self):
+        available = set(tkfont.families(self.root))
+        default = tkfont.nametofont("TkDefaultFont").actual("family")
+
+        def family(*names):
+            for name in names:
+                if name in available:
+                    return name
+            return default
+
+        body = family("Segoe UI", "Helvetica Neue", "DejaVu Sans", "Arial")
+        strong = family("Segoe UI Semibold", "Segoe UI", "DejaVu Sans", "Arial")
+        display = family("Bahnschrift SemiBold", "Bahnschrift",
+                         "Segoe UI Semibold", "Segoe UI", "DejaVu Sans")
+        mono = family("Consolas", "Cascadia Mono", "DejaVu Sans Mono", "Courier New")
+
+        def strong_font(size):
+            if strong == body:
+                return (strong, size, "bold")
+            return (strong, size)
+
+        def display_font(size):
+            if display == "Bahnschrift SemiBold":
+                return (display, size)
+            return (display, size, "bold")
+
+        self.font_body = (body, 10)
+        self.font_body_bold = strong_font(10)
+        self.font_section = strong_font(11)
+        self.font_small = (body, 9)
+        self.font_small_bold = strong_font(9)
+        self.font_tag = strong_font(8)
+        self.font_tab = (body, 10)
+        self.font_tab_active = strong_font(10)
+        self.font_display = display_font(22)
+        self.font_mono = (mono, 9)
+        self.font_mono_bold = (mono, 9, "bold")
+
+    def _setup_window(self):
+        self.root.title("evalcube · cubo 2×2")
+        self.root.configure(bg=BG)
+        scale = self._scale
+        screen_width = self.root.winfo_screenwidth()
+        screen_height = self.root.winfo_screenheight()
+        width = min(int(1020 * scale), max(int(880 * scale),
+                                           screen_width - int(40 * scale)))
+        height = min(int(730 * scale), max(int(670 * scale),
+                                           screen_height - int(110 * scale)))
+        x = max(0, (screen_width - width) // 2)
+        y = max(0, (screen_height - height) // 2 - int(8 * scale))
+        self.root.geometry(f"{width}x{height}+{x}+{y}")
+        self.root.minsize(int(880 * scale), int(660 * scale))
