@@ -37,6 +37,7 @@ None e dicionários (nada de objetos Example), então é salvável em JSON.
 import agent
 import cube
 
+
 NAME = "Hybrid (Fast)"
 
 MAX_RETRIEVED = 2
@@ -80,4 +81,74 @@ def _simulation_score(state, visited):
         "uniform_faces": uniform,
         "cycle_penalty": penalty,
         "heuristic": heuristic,
+    }
+
+
+def select(state, examples, visited):
+    """Escolhe até dois exemplos, giros permitidos, giros a evitar e debug."""
+    clean = cube.validate_state(state)
+    example_list = list(examples or [])
+    visited_set = set(visited or ())
+    notes = []
+
+    excluded = [example.number for example in example_list
+                if example.state == clean]
+    candidates = [example for example in example_list
+                  if example.state != clean]
+    scored = []
+    retrieved = []
+    hybrid_order = []
+    pool_indices = []
+    reranked = []
+    pool_set = set()
+
+    if not candidates:
+        notes.append("nenhum exemplo candidato (lista vazia ou igual ao estado atual)")
+    else:
+        # 1) Recuperação híbrida: cantos + adesivos na mesma posição.
+        for index, example in enumerate(candidates):
+            scored.append({
+                "example": example,
+                "number": example.number,
+                "move": example.move,
+                "corner_similarity": agent.similarity(clean, example.state),
+                "sticker_matches": _sticker_matches(clean, example.state),
+                "index": index,
+            })
+        corner_order = sorted(
+            range(len(scored)),
+            key=lambda i: (-scored[i]["corner_similarity"],
+                           scored[i]["number"], scored[i]["index"]))
+        for rank, i in enumerate(corner_order, start=1):
+            scored[i]["rank_corner"] = rank
+        sticker_order = sorted(
+            range(len(scored)),
+            key=lambda i: (-scored[i]["sticker_matches"],
+                           scored[i]["number"], scored[i]["index"]))
+        for rank, i in enumerate(sticker_order, start=1):
+            scored[i]["rank_sticker"] = rank
+        for item in scored:
+            item["hybrid_score"] = (
+                1.0 / (RRF_K + item["rank_corner"])
+                + 1.0 / (RRF_K + item["rank_sticker"]))
+        hybrid_order = sorted(
+            range(len(scored)),
+            key=lambda i: (-scored[i]["hybrid_score"],
+                           -scored[i]["corner_similarity"],
+                           -scored[i]["sticker_matches"],
+                           scored[i]["number"], scored[i]["index"]))
+    avoid = []
+    allowed_moves = list(cube.MOVES)
+    cycle_relaxed = False
+    debug = {
+        "strategy": NAME,
+        "candidate_count": len(scored),
+        "excluded_same_state": excluded,
+        "notes": notes,
+    }
+    return {
+        "retrieved": retrieved,
+        "allowed_moves": allowed_moves,
+        "avoid": avoid,
+        "debug": debug,
     }
