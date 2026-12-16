@@ -247,12 +247,29 @@ def benchmark_cases(seed=BENCHMARK_SEED, examples=None):
             for index, case in enumerate(sampled, start=1)]
 
 
+def _select_strategy(strategy, state, examples, visited):
+    """Chama select() da estratégia e completa os campos com os padrões."""
+    selection = strategy.select(state, examples, set(visited))
+    if not isinstance(selection, dict):
+        raise ValueError("select() da estratégia precisa devolver um dicionário")
+    retrieved = list(selection.get("retrieved") or [])
+    allowed = selection.get("allowed_moves")
+    allowed_moves = list(cube.MOVES if allowed is None else allowed)
+    avoid = list(selection.get("avoid") or [])
+    debug = dict(selection.get("debug") or {})
+    return retrieved, allowed_moves, avoid, debug
+
+
 def play_game(initial_state, temperature, seed=0, rag=False, examples=None,
               ask=None, max_moves=MAX_MOVES, case_index=0, difficulty=None,
-              on_step=None, retrieval_k=2):
+              on_step=None, retrieval_k=2, strategy=None):
     """Joga até resolver, receber resposta inválida ou atingir o limite."""
     initial = cube.validate_state(initial_state)
     example_list = list(examples or [])
+    strategy_name = None
+    if strategy is not None:
+        strategy_name = getattr(strategy, "NAME", None) or getattr(
+            strategy, "__name__", str(strategy))
     state = initial
     moves = []
     states = [initial]
@@ -264,17 +281,37 @@ def play_game(initial_state, temperature, seed=0, rag=False, examples=None,
     error = None
     status = "move_limit"
     for step_number in range(1, max_moves + 1):
-        retrieved = retrieve(state, example_list, k=retrieval_k) if rag else []
+        allowed_moves = None
+        avoid = ()
+        debug = None
+        if strategy is not None:
+            retrieved, allowed_moves, avoid, debug = _select_strategy(
+                strategy, state, example_list, visited)
+        else:
+            retrieved = retrieve(state, example_list, k=retrieval_k) if rag else []
         current_seed = step_seed(seed, case_index, step_number)
-        step_retrieval = [{"number": example.number, "score": int(score)}
-                          for example, score in retrieved]
+        if strategy is not None:
+            step_retrieval = [{"number": example.number, "score": score}
+                              for example, score in retrieved]
+        else:
+            step_retrieval = [{"number": example.number, "score": int(score)}
+                              for example, score in retrieved]
         seeds.append(current_seed)
         retrievals.append(step_retrieval)
         entry = {"step": step_number, "seed": current_seed, "state": state,
                  "retrieved": step_retrieval}
+        if strategy is not None:
+            entry.update({"strategy": strategy_name,
+                          "allowed_moves": allowed_moves, "avoid": avoid,
+                          "debug": debug})
         try:
-            result = step(state, temperature, current_seed, retrieved=retrieved,
-                          ask=ask)
+            if strategy is not None:
+                result = step(state, temperature, current_seed,
+                              retrieved=retrieved, ask=ask,
+                              allowed_moves=allowed_moves, avoid=avoid)
+            else:
+                result = step(state, temperature, current_seed,
+                              retrieved=retrieved, ask=ask)
         except InvalidMove as exc:
             entry.update({"valid": False, "reply": exc.reply, "move": None,
                           "next_state": None, "repeated": False,
