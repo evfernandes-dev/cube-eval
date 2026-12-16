@@ -194,8 +194,8 @@ in `results.jsonl`, outside Git.
 - `cube.py` — state, the nine moves, BFS distances up to 3 and the 20-case sample.
 - `agent.py` — RAG loading, similarity, retrieval, prompt, local Ollama call, game loop and benchmark runner.
 - `cuboeval.py` — menu, cube drawing, CLI arguments, evaluation and tables.
-- `cubogui.py` — dark Tkinter interface with perspective 3D cubes rotated with the mouse.
+- `cubogui.py` — dark Tkinter interface with perspective 3D cubes rotated with the mouse and Partida, Benchmark and Comparar tabs.
 - `test_cube.py` — offline `unittest` suite with simulated replies only in tests.
-- `test_gui.py` — tests for the 3D projection, mouse rotation and GUI game/benchmark flow.
+- `test_gui.py` — tests for the 3D projection, mouse rotation, GUI game/benchmark flow and the Comparar tab.
 - `RAG.md` — English retrieval document and worked linear algebra.
 - `README.md`, `.gitignore`.
