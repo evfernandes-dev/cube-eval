@@ -383,10 +383,14 @@ class PromptWithRagTests(unittest.TestCase):
         self.assertTrue(prompt.endswith(base_lines[-1]))
         self.assertEqual(prompt.count("Goal (U R F D L B)"), 1)
 
-    def test_prompt_never_sends_more_than_two_examples(self):
-        retrieved = agent.retrieve(self.QUERY, agent.load_examples(), k=9)
-        prompt = agent.build_prompt(self.QUERY, retrieved)
+    def test_prompt_sends_exactly_the_retrieved_examples(self):
+        default = agent.retrieve(self.QUERY, agent.load_examples())
+        prompt = agent.build_prompt(self.QUERY, default)
         self.assertEqual(prompt.count("Example "), 2)
+        every = agent.retrieve(self.QUERY, agent.load_examples(), k=9)
+        prompt = agent.build_prompt(self.QUERY, every)
+        self.assertEqual(prompt.count("Example "), len(every))
+        self.assertGreater(len(every), 2)
         self.assertNotIn("score", prompt.lower())
 
 
