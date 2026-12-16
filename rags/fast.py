@@ -37,7 +37,6 @@ None e dicionários (nada de objetos Example), então é salvável em JSON.
 import agent
 import cube
 
-
 NAME = "Hybrid (Fast)"
 
 MAX_RETRIEVED = 2
@@ -193,7 +192,28 @@ def select(state, examples, visited):
             notes.append(
                 f"{len(avoid)} giro(s) em avoid por levarem a estados já "
                 "visitados")
+
+    # 4) Debug somente com dados JSON.
     debug_candidates = []
+    for i in hybrid_order:
+        item = scored[i]
+        debug_candidates.append({
+            "number": item["number"],
+            "move": item["move"],
+            "corner_similarity": item["corner_similarity"],
+            "sticker_matches": item["sticker_matches"],
+            "rank_corner": item["rank_corner"],
+            "rank_sticker": item["rank_sticker"],
+            "hybrid_score": round(item["hybrid_score"], 6),
+            "in_simulation_pool": i in pool_set,
+            "simulated_state": item["simulated_state"],
+            "solved": item["solved"],
+            "corner_similarity_solved": item["corner_similarity_solved"],
+            "stickers_solved": item["stickers_solved"],
+            "uniform_faces": item["uniform_faces"],
+            "cycle_penalty": item["cycle_penalty"],
+            "heuristic": item["heuristic"],
+        })
     debug = {
         "strategy": NAME,
         "rrf_k": RRF_K,
