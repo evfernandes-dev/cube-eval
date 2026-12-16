@@ -29,6 +29,40 @@ The benchmark writes one JSONL line per finished game to `results.jsonl`
 (or `--output PATH`). The file is local and ignored by Git. An interrupted
 run keeps the games already finished and resumes without duplicates.
 
+## Results (seed 42)
+
+Verified run: 120/120 games, `qwen2.5:3b` (digest
+`357c53fb659c...`, Ollama 0.40.22), 8-move limit, same 20 cases in all
+six conditions. No invalid replies; "Repeated" counts games with at least
+one return to an already seen state. Means use wins only.
+
+| RAG | Temp | Solved | Repeated | Invalid | Mean moves | Mean extra |
+|---|---|---|---|---|---|---|
+| off | 0.0 | 3/20 (15.0%) | 17/20 | 0 | 2.0 | 1.0 |
+| on | 0.0 | 0/20 (0.0%) | 16/20 | 0 | — | — |
+| off | 0.5 | 4/20 (20.0%) | 13/20 | 0 | 2.25 | 1.0 |
+| on | 0.5 | 0/20 (0.0%) | 15/20 | 0 | — | — |
+| off | 1.0 | 4/20 (20.0%) | 14/20 | 0 | 1.5 | 0.5 |
+| on | 1.0 | 0/20 (0.0%) | 13/20 | 0 | — | — |
+
+RAG effect on solved rate (on minus off): **−15.0 p.p.** at T=0.0,
+**−20.0 p.p.** at T=0.5, **−20.0 p.p.** at T=1.0.
+
+Hits by initial distance (solved/total):
+
+| Condition | 1 move | 2 moves | 3 moves |
+|---|---|---|---|
+| off, T=0.0 | 3/6 | 0/7 | 0/7 |
+| on, T=0.0 | 0/6 | 0/7 | 0/7 |
+| off, T=0.5 | 3/6 | 1/7 | 0/7 |
+| on, T=0.5 | 0/6 | 0/7 | 0/7 |
+| off, T=1.0 | 4/6 | 0/7 | 0/7 |
+| on, T=1.0 | 0/6 | 0/7 | 0/7 |
+
+Every `RAG on` game reached the 8-move limit without solving; without
+RAG, 11 games were solved and 49 reached the limit. This is a 20-case
+pilot with one model and one run, not a general ranking of RAG.
+
 ## The `cuboeval` command
 
 The launcher lives outside the repository, in a folder on `PATH`, and only
