@@ -175,6 +175,64 @@ def compare_record(game, case, side, strategy_key, strategy_name,
     }
 
 
+def _compare_record_side(record, left_key, right_key):
+    """Descobre o lado do registro e confere a estratégia configurada."""
+    side = record.get("side")
+    strategy = record.get("strategy")
+    if side in ("left", "right"):
+        expected = left_key if side == "left" else right_key
+        if strategy != expected:
+            raise ValueError("estratégia do registro não bate com o lado")
+        return side
+    if left_key != right_key:
+        if strategy == left_key:
+            return "left"
+        if strategy == right_key:
+            return "right"
+    raise ValueError("registro sem lado compatível")
+
+
+def check_compare_records(records, cases, seed, temperature,
+                          left_key, right_key):
+    """Valida registros salvos e devolve os pares (case_id, lado) prontos."""
+    case_by_id = {case["case_id"]: case for case in cases}
+    required = ("case_id", "initial_state", "difficulty", "strategy",
+                "model", "temperature", "seed", "limit", "seeds",
+                "retrievals", "moves", "states", "history", "repetitions",
+                "status", "total_moves", "error")
+    done = set()
+    for index, record in enumerate(records, start=1):
+        if not isinstance(record, dict):
+            raise ValueError(f"registro {index} não é um objeto JSON")
+        missing = [field for field in required if field not in record]
+        if missing:
+            raise ValueError(f"registro {index} sem campos: "
+                             + ", ".join(missing))
+        if record["model"] != agent.MODEL:
+            raise ValueError("registro de outro modelo; não dá para retomar")
+        if int(record["seed"]) != int(seed):
+            raise ValueError("semente diferente; não dá para retomar")
+        if abs(float(record["temperature"]) - float(temperature)) > 1e-9:
+            raise ValueError("temperatura diferente; não dá para retomar")
+        if int(record["limit"]) != int(agent.MAX_MOVES):
+            raise ValueError("limite diferente; não dá para retomar")
+        side = _compare_record_side(record, left_key, right_key)
+        case = case_by_id.get(record["case_id"])
+        if case is None:
+            raise ValueError(f"caso desconhecido: {record['case_id']!r}")
+        if record["initial_state"] != case["state"]:
+            raise ValueError(
+                f"estado inicial não bate com {record['case_id']}")
+        if int(record["difficulty"]) != int(case["distance"]):
+            raise ValueError(
+                f"dificuldade não bate com {record['case_id']}")
+        key = (record["case_id"], side)
+        if key in done:
+            raise ValueError(f"registro duplicado para {key}")
+        done.add(key)
+    return done
+
+
 
 
 def face_grid(state):
