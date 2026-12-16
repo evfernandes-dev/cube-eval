@@ -931,7 +931,9 @@ class CubeApp:
                        highlightbackground=BORDER_SOFT)
         nav.pack(side="right", anchor="center")
         self.tab_buttons = {}
-        for name, label in (("partida", "Partida"), ("benchmark", "Benchmark")):
+        for name, label in (("partida", "Partida"),
+                            ("benchmark", "Benchmark"),
+                            ("comparar", "Comparar")):
             button = tk.Button(
                 nav, text=label, font=self.font_tab, bd=0, relief="flat",
                 highlightthickness=0, padx=18, pady=7, cursor="hand2",
@@ -944,12 +946,13 @@ class CubeApp:
         self.content.rowconfigure(0, weight=1)
         self.content.columnconfigure(0, weight=1)
         self.tabs = {}
-        for name in ("partida", "benchmark"):
+        for name in ("partida", "benchmark", "comparar"):
             frame = tk.Frame(self.content, bg=BG)
             frame.grid(row=0, column=0, sticky="nsew")
             self.tabs[name] = frame
         self._build_partida(self.tabs["partida"])
         self._build_benchmark(self.tabs["benchmark"])
+        self._build_compare(self.tabs["comparar"])
         self.show_tab("partida")
 
     def show_tab(self, name):
