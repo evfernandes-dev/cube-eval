@@ -1605,6 +1605,16 @@ class CubeApp:
             self._set_bench_status(message[1], DANGER)
         elif kind == "bench_finished":
             self._set_busy(None)
+        elif kind == "compare_case_start":
+            self._handle_compare_case_start(message[1], message[2], message[3])
+        elif kind == "compare_step":
+            self._handle_compare_step(message[1], message[2])
+        elif kind == "compare_side_finished":
+            self._handle_compare_side_finished(message[1], message[2])
+        elif kind == "compare_progress":
+            self._handle_compare_progress(message[1], message[2], message[3])
+        elif kind == "compare_done":
+            self._handle_compare_done(message[1])
 
     def _handle_step(self, event):
         state = event["state"]
