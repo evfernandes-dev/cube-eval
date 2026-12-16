@@ -12,7 +12,6 @@ QUERY = "WWYYORORGGGGWWYYORORBBBB"
 
 
 class FlashStrategyTests(unittest.TestCase):
-
     def test_name_and_contract_shape(self):
         self.assertEqual(flash.NAME, "Hybrid (Flash)")
         examples = agent.load_examples()
@@ -143,3 +142,7 @@ class FlashStrategyTests(unittest.TestCase):
         self.assertEqual(second["strategy"], flash.NAME)
         self.assertIn("Avoid these moves: U'.", prompts[1])
         self.assertIsInstance(json.dumps(second["debug"]), str)
+
+
+if __name__ == "__main__":
+    unittest.main()
