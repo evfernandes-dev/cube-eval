@@ -171,18 +171,43 @@ def select(state, examples, visited):
         notes.append(
             "reranking pelo estado simulado (resolvido > cantos > adesivos > "
             "faces uniformes; penalidade para estado visitado)")
+
+    # 3) Cycle avoidance com base em visited.
     avoid = []
-    allowed_moves = list(cube.MOVES)
-    cycle_relaxed = False
+    safe_moves = []
+    for move in cube.MOVES:
+        next_state = cube.apply_move(clean, move)
+        if next_state in visited_set:
+            avoid.append(move)
+        else:
+            safe_moves.append(move)
+    cycle_relaxed = not safe_moves
+    if cycle_relaxed:
+        allowed_moves = list(cube.MOVES)
+        notes.append(
+            "todos os giros levam a estados visitados; liberando todos os "
+            "giros para não travar (fallback)")
+    else:
+        allowed_moves = safe_moves
+        if avoid:
+            notes.append(
+                f"{len(avoid)} giro(s) em avoid por levarem a estados já "
+                "visitados")
+    debug_candidates = []
     debug = {
         "strategy": NAME,
         "rrf_k": RRF_K,
         "simulation_pool_size": SIMULATION_POOL,
         "candidate_count": len(scored),
         "excluded_same_state": excluded,
+        "candidates": debug_candidates,
         "rerank_pool": [scored[i]["number"] for i in pool_indices],
         "reranked": [scored[i]["number"] for i in reranked],
         "retrieved": [example.number for example, _score in retrieved],
+        "visited_count": len(visited_set),
+        "avoid": list(avoid),
+        "allowed_moves": list(allowed_moves),
+        "cycle_relaxed": cycle_relaxed,
         "notes": notes,
     }
     return {
