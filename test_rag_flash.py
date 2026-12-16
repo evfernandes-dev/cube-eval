@@ -1,0 +1,37 @@
+"""Testes offline da estratégia Hybrid (Flash)."""
+
+import json
+import unittest
+from unittest import mock
+
+import agent
+import cube
+from rags import flash
+
+QUERY = "WWYYORORGGGGWWYYORORBBBB"
+
+
+class FlashStrategyTests(unittest.TestCase):
+
+    def test_name_and_contract_shape(self):
+        self.assertEqual(flash.NAME, "Hybrid (Flash)")
+        examples = agent.load_examples()
+        result = flash.select(QUERY, examples, {QUERY})
+        self.assertEqual(set(result),
+                         {"retrieved", "allowed_moves", "avoid", "debug"})
+        self.assertIsInstance(result["retrieved"], list)
+        self.assertLessEqual(len(result["retrieved"]), 2)
+        for item in result["retrieved"]:
+            self.assertIsInstance(item, tuple)
+            self.assertEqual(len(item), 2)
+            example, score = item
+            self.assertIsInstance(example, agent.Example)
+            self.assertIsInstance(score, (int, float))
+        self.assertIsInstance(result["allowed_moves"], list)
+        self.assertTrue(result["allowed_moves"])
+        self.assertIsInstance(result["avoid"], list)
+        self.assertTrue(set(result["allowed_moves"]) <= set(cube.MOVES))
+        self.assertTrue(set(result["avoid"]) <= set(cube.MOVES))
+        self.assertTrue(set(result["allowed_moves"]).isdisjoint(result["avoid"]))
+        self.assertIsInstance(result["debug"], dict)
+        self.assertIsInstance(json.dumps(result["debug"]), str)
