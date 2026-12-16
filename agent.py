@@ -278,6 +278,85 @@ def new_game_state(initial_state):
     }
 
 
+def play_step(game, temperature, seed, step_number, case_index=0, examples=(),
+              strategy=None, rag=False, retrieval_k=2, ask=None):
+    """Executa um passo e atualiza o estado mutável de uma partida.
+
+    Devolve o evento do passo quando o giro é válido, ou None quando a
+    resposta é inválida. O estado do jogo já fica atualizado em ambos os casos.
+    """
+    state = cube.validate_state(game["state"])
+    example_list = list(examples or [])
+    current_seed = step_seed(seed, case_index, step_number)
+    if strategy is not None:
+        strategy_name = getattr(strategy, "NAME", None) or getattr(
+            strategy, "__name__", str(strategy))
+        retrieved, allowed_moves, avoid, debug = _select_strategy(
+            strategy, state, example_list, game["visited"])
+        step_retrieval = [{"number": example.number, "score": score}
+                          for example, score in retrieved]
+    else:
+        retrieved = retrieve(state, example_list, k=retrieval_k) if rag else []
+        step_retrieval = [{"number": example.number, "score": int(score)}
+                          for example, score in retrieved]
+        allowed_moves = None
+        avoid = ()
+        debug = None
+    game["seeds"].append(current_seed)
+    game["retrievals"].append(step_retrieval)
+    entry = {"step": step_number, "seed": current_seed, "state": state,
+             "retrieved": step_retrieval}
+    if strategy is not None:
+        entry.update({"strategy": strategy_name,
+                      "allowed_moves": allowed_moves, "avoid": avoid,
+                      "debug": debug})
+    try:
+        if strategy is not None:
+            result = step(state, temperature, current_seed,
+                          retrieved=retrieved, ask=ask,
+                          allowed_moves=allowed_moves, avoid=avoid)
+        else:
+            result = step(state, temperature, current_seed,
+                          retrieved=retrieved, ask=ask)
+    except InvalidMove as exc:
+        entry.update({"valid": False, "reply": exc.reply, "move": None,
+                      "next_state": None, "repeated": False,
+                      "error": str(exc)})
+        game["history"].append(entry)
+        game["status"] = "invalid_response"
+        game["error"] = str(exc)
+        return None
+    new_state = result["state"]
+    repeated = new_state in game["visited"]
+    entry.update({"valid": True, "reply": result["reply"],
+                  "move": result["move"], "next_state": new_state,
+                  "repeated": repeated, "error": None})
+    game["history"].append(entry)
+    game["state"] = new_state
+    game["moves"].append(result["move"])
+    game["states"].append(new_state)
+    if repeated:
+        game["repetitions"] += 1
+    else:
+        game["visited"].add(new_state)
+    solved_now = cube.is_solved(new_state)
+    if solved_now:
+        game["status"] = "solved"
+    return {
+        "initial_state": game["initial_state"],
+        "state": new_state,
+        "moves": list(game["moves"]),
+        "step": len(game["moves"]),
+        "repetitions": game["repetitions"],
+        "retrieved": list(step_retrieval),
+        "temperature": temperature,
+        "seed": seed,
+        "rag": bool(rag),
+        "model": MODEL,
+        "status": "solved" if solved_now else "running",
+    }
+
+
 def play_game(initial_state, temperature, seed=0, rag=False, examples=None,
               ask=None, max_moves=MAX_MOVES, case_index=0, difficulty=None,
               on_step=None, retrieval_k=2, strategy=None):
