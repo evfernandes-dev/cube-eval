@@ -22,7 +22,27 @@ class FastStrategyTests(unittest.TestCase):
         self.fast = rags.load("fast")
         self.examples = agent.load_examples()
 
-    def test_load_name_and_available(self):
-        self.assertEqual(self.fast.NAME, "Hybrid (Fast)")
-        self.assertIn("fast", rags.available())
-        self.assertTrue(callable(self.fast.select))
+    def test_contract_format_and_json_debug(self):
+        state = scramble("R", "U", "F'")
+        result = self.fast.select(state, self.examples, {state})
+        for key in ("retrieved", "allowed_moves", "avoid", "debug"):
+            self.assertIn(key, result)
+        retrieved = result["retrieved"]
+        self.assertIsInstance(retrieved, list)
+        self.assertGreaterEqual(len(retrieved), 1)
+        self.assertLessEqual(len(retrieved), 2)
+        for item in retrieved:
+            self.assertIsInstance(item, tuple)
+            self.assertEqual(len(item), 2)
+            example, score = item
+            self.assertIsInstance(example, agent.Example)
+            self.assertNotEqual(example.state, cube.validate_state(state))
+            self.assertIsInstance(score, (int, float))
+            self.assertNotIsInstance(score, bool)
+        for key in ("allowed_moves", "avoid"):
+            self.assertIsInstance(result[key], list)
+            self.assertTrue(set(result[key]).issubset(set(cube.MOVES)))
+        self.assertIsInstance(result["debug"], dict)
+        encoded = json.dumps(result["debug"], ensure_ascii=False, sort_keys=True)
+        self.assertIn("candidates", encoded)
+        self.assertNotIn("Example(", encoded)
