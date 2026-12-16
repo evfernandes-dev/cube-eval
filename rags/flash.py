@@ -27,7 +27,6 @@ só simula giros com cube.apply_move(); quem escolhe o giro é o modelo. O debug
 import agent
 import cube
 
-
 NAME = "Hybrid (Flash)"
 MAX_EXAMPLES = 2
 RRF_K = 60
@@ -103,3 +102,65 @@ def _select_candidates(clean, examples):
 
     pool.sort(key=lambda item: (-item["final"], item["number"]))
     return pool, excluded
+
+
+def select(state, examples, visited):
+    """Escolhe até 2 exemplos e aplica a evitação de ciclos."""
+    clean = cube.validate_state(state)
+    seen = set(visited or ())
+    candidates, excluded = _select_candidates(clean, list(examples or ()))
+    allowed_moves, avoid, revisiting, fallback = _cycle_filter(clean, seen)
+
+    notes = []
+    if excluded:
+        notes.append("estado igual ao atual descartado: "
+                     + ", ".join(str(number) for number in excluded))
+    if not candidates:
+        notes.append("nenhum exemplo elegível para o prompt")
+    if fallback:
+        notes.append("todos os giros levam a estado visitado; "
+                     "liberando todos os giros")
+    elif revisiting:
+        notes.append(f"{len(revisiting)} giro(s) marcados para evitar ciclo")
+
+    selected = candidates[:MAX_EXAMPLES]
+    selected_numbers = [item["number"] for item in selected]
+    candidates_debug = []
+    for index, item in enumerate(candidates):
+        candidates_debug.append({
+            "number": item["number"],
+            "move": item["move"],
+            "corner": item["corner"],
+            "exact": item["exact"],
+            "corner_rank": item["corner_rank"],
+            "exact_rank": item["exact_rank"],
+            "hybrid": round(item["hybrid"], 6),
+            "sim_score": item["sim_score"],
+            "sim_aligned": item["sim_aligned"],
+            "sim_faces": item["sim_faces"],
+            "final": round(item["final"], 6),
+            "selected": index < MAX_EXAMPLES,
+        })
+
+    debug = {
+        "notes": notes,
+        "max_examples": MAX_EXAMPLES,
+        "excluded_same_state": excluded,
+        "selected": selected_numbers,
+        "candidates": candidates_debug,
+        "cycle": {
+            "visited_count": len(seen),
+            "avoid": list(avoid),
+            "allowed_moves": list(allowed_moves),
+            "revisiting": list(revisiting),
+            "fallback_all_visited": fallback,
+        },
+    }
+    retrieved = [(item["example"], round(item["final"], 6))
+                 for item in selected]
+    return {
+        "retrieved": retrieved,
+        "allowed_moves": list(allowed_moves),
+        "avoid": list(avoid),
+        "debug": debug,
+    }
