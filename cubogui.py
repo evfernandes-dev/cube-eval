@@ -147,3 +147,20 @@ def cube_polygons(state, yaw, pitch, width, height, zoom=1.0,
                 polygons.append((STICKER_COLORS[grid[face][row][col]],
                                  _chamfer(sticker)))
     return polygons
+
+
+def canvas_size(canvas):
+    width = canvas.winfo_width()
+    height = canvas.winfo_height()
+    if width <= 1:
+        width = int(float(canvas.cget("width")))
+    if height <= 1:
+        height = int(float(canvas.cget("height")))
+    return width, height
+
+
+def draw_cube_3d(canvas, state, yaw, pitch, zoom=1.0):
+    width, height = canvas_size(canvas)
+    canvas.delete("all")
+    for color, points in cube_polygons(state, yaw, pitch, width, height, zoom):
+        canvas.create_polygon(points, fill=color, outline=color, width=1)
