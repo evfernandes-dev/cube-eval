@@ -185,11 +185,12 @@ def chat(content, temperature, seed, timeout=CHAT_TIMEOUT,
 
 
 def step(state, temperature, seed, retrieved=(), ask=None, model=MODEL,
-         timeout=CHAT_TIMEOUT):
+         timeout=CHAT_TIMEOUT, allowed_moves=None, avoid=()):
     """Pede um giro, valida a resposta e só então aplica a permutação."""
     clean = cube.validate_state(state)
     asker = ask or chat
-    prompt = build_prompt(clean, retrieved)
+    prompt = build_prompt(clean, retrieved, allowed_moves=allowed_moves,
+                          avoid=avoid)
     reply = asker(prompt, temperature=temperature, seed=seed, model=model,
                   timeout=timeout)
     move = parse_move_reply(reply)
@@ -198,10 +199,12 @@ def step(state, temperature, seed, retrieved=(), ask=None, model=MODEL,
             "seed": seed}
 
 
-def base_prompt(state):
+def base_prompt(state, allowed_moves=None, avoid=()):
     """Prompt fixo: objetivo, notação, estado atual e lista de giros."""
     clean = cube.validate_state(state)
-    return "\n".join([
+    moves = cube.MOVES if allowed_moves is None else list(allowed_moves)
+    blocked = list(avoid or ())
+    lines = [
         "Solve this 2x2 cube.",
         "Goal (U R F D L B): " + cube.group_state(cube.SOLVED) + ".",
         "Faces: U up, R right, F front, D down, L left, B back. "
@@ -210,9 +213,13 @@ def base_prompt(state):
         "F, F', F2 the front face. A prime reverses the turn; 2 is a half turn. "
         "Each counts as one move.",
         "Current state (U R F D L B): " + cube.group_state(clean),
-        "Allowed moves: " + ", ".join(cube.MOVES) + ".",
-        "Reply with exactly one move token and nothing else, for example R' or F2.",
-    ])
+        "Allowed moves: " + ", ".join(moves) + ".",
+    ]
+    if blocked:
+        lines.append("Avoid these moves: " + ", ".join(blocked) + ".")
+    lines.append(
+        "Reply with exactly one move token and nothing else, for example R' or F2.")
+    return "\n".join(lines)
 
 
 class InvalidMove(ValueError):
@@ -540,9 +547,10 @@ def example_block(retrieved):
     return lines
 
 
-def build_prompt(state, retrieved=()):
+def build_prompt(state, retrieved=(), allowed_moves=None, avoid=()):
     """Prompt base; com RAG, insere só os exemplos recuperados antes da resposta."""
-    lines = base_prompt(state).splitlines()
+    lines = base_prompt(state, allowed_moves=allowed_moves,
+                        avoid=avoid).splitlines()
     if retrieved:
         lines[-1:-1] = example_block(retrieved)
     return "\n".join(lines)
