@@ -753,3 +753,59 @@ class CubeApp:
             label.grid(row=index // 2, column=index % 2, sticky="w",
                        padx=(0, 24), pady=1)
             self.distance_labels.append(label)
+
+    def _wire_preview(self):
+        for variable in (self.difficulty, self.rag, self.seed):
+            variable.trace_add("write", self._refresh_preview)
+
+    def _refresh_preview(self, *_args):
+        if self.busy:
+            return
+        try:
+            difficulty = int(self.difficulty.get())
+            if difficulty not in (1, 2, 3):
+                return
+            seed = cuboeval.parse_seed(self.seed.get())
+            state = cuboeval.state_for_difficulty(difficulty, seed)
+        except (ValueError, argparse.ArgumentTypeError, tk.TclError):
+            return
+        self.initial_state = state
+        self.current_state = state
+        self.viewer.set_state(state, "INICIAL", MUTED)
+        self._show_ready()
+
+    def _show_ready(self):
+        self._set_status("Pronto para jogar", INK)
+        self.stats_label.configure(
+            text="giro atual: —   ·   giros: 0/8   ·   repetições: 0")
+        self.retrieved_label.configure(
+            text="exemplos recuperados: " + self._preview_retrieval(), fg=MUTED)
+        self._clear_log()
+
+    def _retrieval_k(self, examples, mode=None):
+        mode = self.rag.get() if mode is None else mode
+        return len(examples) if mode == "all" else int(mode)
+
+    def _preview_retrieval(self):
+        mode = self.rag.get()
+        if mode == "off":
+            return cuboeval.DASH
+        examples = self._examples_or_none()
+        if examples is None:
+            return cuboeval.DASH
+        try:
+            k = self._retrieval_k(examples, mode)
+            items = [{"number": example.number, "score": int(score)}
+                     for example, score in agent.retrieve(
+                         self.initial_state, examples, k=k)]
+        except (TypeError, ValueError):
+            return cuboeval.DASH
+        return cuboeval.format_examples(items)
+
+    def _examples_or_none(self):
+        if self._examples is None:
+            try:
+                self._examples = agent.load_examples()
+            except (OSError, ValueError):
+                return None
+        return self._examples
