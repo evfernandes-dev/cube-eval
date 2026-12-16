@@ -781,6 +781,8 @@ class CubeApp:
         self._build()
         self._wire_preview()
         self._refresh_preview()
+        self._wire_compare_preview()
+        self._refresh_compare_preview()
         self._show_benchmark_summary([])
         self._load_existing_benchmark()
 
