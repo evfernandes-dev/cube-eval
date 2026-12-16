@@ -49,3 +49,17 @@ def _simulation_heuristic(state):
     aligned = sum(1 for a, b in zip(state, cube.SOLVED) if a == b)
     faces = _uniform_faces(state)
     return aligned + 4 * faces, aligned, faces
+
+
+def _cycle_filter(clean, visited):
+    """Separa giros seguros dos que voltam para um estado já visitado."""
+    revisiting = []
+    safe = []
+    for move in cube.MOVES:
+        if cube.apply_move(clean, move) in visited:
+            revisiting.append(move)
+        else:
+            safe.append(move)
+    if not safe:
+        return list(cube.MOVES), [], revisiting, True
+    return safe, revisiting, revisiting, False
