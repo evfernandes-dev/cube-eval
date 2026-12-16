@@ -152,3 +152,15 @@ class FastStrategyTests(unittest.TestCase):
                   for call in spy.call_args_list]
         self.assertIn((current, "R'"), called)
         self.assertIn((current, "U"), called)
+
+    def test_cycle_avoidance_fills_avoid_and_reduces_allowed(self):
+        state = scramble("R", "U")
+        loop_state = cube.apply_move(state, "U")
+        result = self.fast.select(state, self.examples,
+                                  {state, loop_state})
+        self.assertEqual(result["avoid"], ["U"])
+        self.assertNotIn("U", result["allowed_moves"])
+        self.assertEqual(result["allowed_moves"],
+                         [move for move in cube.MOVES if move != "U"])
+        self.assertFalse(result["debug"]["cycle_relaxed"])
+        json.dumps(result["debug"], ensure_ascii=False)
