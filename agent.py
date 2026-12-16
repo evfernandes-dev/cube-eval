@@ -363,92 +363,20 @@ def play_game(initial_state, temperature, seed=0, rag=False, examples=None,
     """Joga até resolver, receber resposta inválida ou atingir o limite."""
     initial = cube.validate_state(initial_state)
     example_list = list(examples or [])
-    strategy_name = None
-    if strategy is not None:
-        strategy_name = getattr(strategy, "NAME", None) or getattr(
-            strategy, "__name__", str(strategy))
-    state = initial
-    moves = []
-    states = [initial]
-    history = []
-    visited = {initial}
-    repetitions = 0
-    seeds = []
-    retrievals = []
-    error = None
-    status = "move_limit"
+    game = new_game_state(initial)
     for step_number in range(1, max_moves + 1):
-        allowed_moves = None
-        avoid = ()
-        debug = None
-        if strategy is not None:
-            retrieved, allowed_moves, avoid, debug = _select_strategy(
-                strategy, state, example_list, visited)
-        else:
-            retrieved = retrieve(state, example_list, k=retrieval_k) if rag else []
-        current_seed = step_seed(seed, case_index, step_number)
-        if strategy is not None:
-            step_retrieval = [{"number": example.number, "score": score}
-                              for example, score in retrieved]
-        else:
-            step_retrieval = [{"number": example.number, "score": int(score)}
-                              for example, score in retrieved]
-        seeds.append(current_seed)
-        retrievals.append(step_retrieval)
-        entry = {"step": step_number, "seed": current_seed, "state": state,
-                 "retrieved": step_retrieval}
-        if strategy is not None:
-            entry.update({"strategy": strategy_name,
-                          "allowed_moves": allowed_moves, "avoid": avoid,
-                          "debug": debug})
-        try:
-            if strategy is not None:
-                result = step(state, temperature, current_seed,
-                              retrieved=retrieved, ask=ask,
-                              allowed_moves=allowed_moves, avoid=avoid)
-            else:
-                result = step(state, temperature, current_seed,
-                              retrieved=retrieved, ask=ask)
-        except InvalidMove as exc:
-            entry.update({"valid": False, "reply": exc.reply, "move": None,
-                          "next_state": None, "repeated": False,
-                          "error": str(exc)})
-            history.append(entry)
-            status = "invalid_response"
-            error = str(exc)
+        event = play_step(game, temperature, seed, step_number,
+                          case_index=case_index, examples=example_list,
+                          strategy=strategy, rag=rag, retrieval_k=retrieval_k,
+                          ask=ask)
+        if event is None:
             break
-        new_state = result["state"]
-        repeated = new_state in visited
-        entry.update({"valid": True, "reply": result["reply"],
-                      "move": result["move"], "next_state": new_state,
-                      "repeated": repeated, "error": None})
-        history.append(entry)
-        state = new_state
-        moves.append(result["move"])
-        states.append(state)
-        if repeated:
-            repetitions += 1
-        else:
-            visited.add(state)
-        solved_now = cube.is_solved(state)
-        if solved_now:
-            status = "solved"
         if on_step is not None:
-            on_step({
-                "initial_state": initial,
-                "state": state,
-                "moves": list(moves),
-                "step": len(moves),
-                "repetitions": repetitions,
-                "retrieved": list(step_retrieval),
-                "temperature": temperature,
-                "seed": seed,
-                "rag": bool(rag),
-                "model": MODEL,
-                "status": "solved" if solved_now else "running",
-            })
-        if solved_now:
+            on_step(event)
+        if event["status"] == "solved":
             break
+    moves = game["moves"]
+    status = game["status"]
     extra_moves = None
     if status == "solved" and difficulty is not None:
         extra_moves = len(moves) - difficulty
@@ -460,16 +388,16 @@ def play_game(initial_state, temperature, seed=0, rag=False, examples=None,
         "model": MODEL,
         "difficulty": difficulty,
         "moves": moves,
-        "states": states,
-        "history": history,
+        "states": game["states"],
+        "history": game["history"],
         "status": status,
         "total_moves": len(moves),
-        "repetitions": repetitions,
+        "repetitions": game["repetitions"],
         "extra_moves": extra_moves,
         "limit": max_moves,
-        "seeds": seeds,
-        "retrievals": retrievals,
-        "error": error,
+        "seeds": game["seeds"],
+        "retrievals": game["retrievals"],
+        "error": game["error"],
     }
 
 
