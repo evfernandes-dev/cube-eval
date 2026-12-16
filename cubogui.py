@@ -164,3 +164,53 @@ def draw_cube_3d(canvas, state, yaw, pitch, zoom=1.0):
     canvas.delete("all")
     for color, points in cube_polygons(state, yaw, pitch, width, height, zoom):
         canvas.create_polygon(points, fill=color, outline=color, width=1)
+
+
+class CubeViewer(tk.Frame):
+
+    def __init__(self, parent, state, font_tag):
+        super().__init__(parent, bg=BG)
+        self.state = state
+        self.caption = "INICIAL"
+        self.caption_color = MUTED
+        self._font_tag = font_tag
+        self.yaw = DEFAULT_YAW
+        self.pitch = DEFAULT_PITCH
+        self.zoom = 1.0
+        self._vx = 0.0
+        self._vy = 0.0
+        self._dragging = False
+        self._last = None
+        self._spin_id = None
+        self.canvas = tk.Canvas(self, bg=VIEW_BG, width=900, height=380,
+                                highlightthickness=1, highlightbackground=BORDER,
+                                highlightcolor=BORDER, bd=0, cursor="hand2")
+        self.canvas.pack(fill="both", expand=True)
+        self._bind(self.canvas)
+        self.render()
+
+    def _bind(self, canvas):
+        canvas.bind("<ButtonPress-1>", self._press)
+        canvas.bind("<B1-Motion>", self._drag)
+        canvas.bind("<ButtonRelease-1>", self._release)
+        canvas.bind("<Double-Button-1>", lambda _event: self.reset_view())
+        canvas.bind("<MouseWheel>", lambda event: self._wheel(event.delta))
+        canvas.bind("<Button-4>", lambda _event: self._wheel(120))
+        canvas.bind("<Button-5>", lambda _event: self._wheel(-120))
+        canvas.bind("<Configure>", lambda _event: self.render())
+
+    def set_state(self, state, caption=None, caption_color=None):
+        self.state = state
+        if caption is not None:
+            self.caption = caption
+        if caption_color is not None:
+            self.caption_color = caption_color
+        self.render()
+
+    def _cancel_spin(self):
+        if self._spin_id is not None:
+            try:
+                self.after_cancel(self._spin_id)
+            except tk.TclError:
+                pass
+            self._spin_id = None
