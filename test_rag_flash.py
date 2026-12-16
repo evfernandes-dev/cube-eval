@@ -60,3 +60,33 @@ class FlashStrategyTests(unittest.TestCase):
                             examples=examples, max_moves=1,
                             ask=lambda *args, **kwargs: "U'")
         bfs.assert_not_called()
+
+    def test_simulation_reranking_uses_the_current_state(self):
+        examples = agent.load_examples()
+        by_number = {example.number: example for example in examples}
+        result = flash.select(QUERY, examples, {QUERY})
+        candidates = result["debug"]["candidates"]
+        self.assertGreaterEqual(len(candidates), 3)
+        finals = [item["final"] for item in candidates]
+        self.assertEqual(finals, sorted(finals, reverse=True))
+        self.assertEqual(result["debug"]["selected"],
+                         [item["number"] for item in candidates[:2]])
+        self.assertEqual([example.number for example, _score
+                          in result["retrieved"]],
+                         result["debug"]["selected"])
+        for item in candidates:
+            example = by_number[item["number"]]
+            simulated = cube.apply_move(QUERY, example.move)
+            aligned = sum(1 for a, b in zip(simulated, cube.SOLVED) if a == b)
+            faces = sum(1 for start in range(0, 24, 4)
+                        if len(set(simulated[start:start + 4])) == 1)
+            self.assertEqual(item["sim_aligned"], aligned)
+            self.assertEqual(item["sim_faces"], faces)
+            self.assertEqual(item["sim_score"], aligned + 4 * faces)
+            self.assertEqual(
+                item["exact"],
+                sum(1 for a, b in zip(QUERY, example.state) if a == b))
+            self.assertEqual(
+                item["corner"],
+                agent.similarity(QUERY, example.state))
+            self.assertIn("hybrid", item)
