@@ -58,3 +58,92 @@ FACE_FRAMES = {
     "L": ((0, 0, 1), (0, 1, 0), (-1, 0, 0)),
     "B": ((-1, 0, 0), (0, 1, 0), (0, 0, -1)),
 }
+
+
+def face_grid(state):
+    """Cada face vira duas linhas de duas cores, na ordem U R F D L B."""
+    clean = cube.validate_state(state)
+    return {
+        face: [clean[start:start + 2], clean[start + 2:start + 4]]
+        for face, start in zip(cube.FACES, range(0, 24, 4))
+    }
+
+
+def _chamfer(points, ratio=0.1):
+    result = []
+    count = len(points)
+    for index in range(count):
+        px, py = points[index - 1]
+        cx, cy = points[index]
+        nx, ny = points[(index + 1) % count]
+        result.append((cx + (px - cx) * ratio, cy + (py - cy) * ratio))
+        result.append((cx + (nx - cx) * ratio, cy + (ny - cy) * ratio))
+    return result
+
+
+def _rotate(point, yaw, pitch):
+    x, y, z = point
+    cy, sy = math.cos(yaw), math.sin(yaw)
+    x, z = x * cy + z * sy, -x * sy + z * cy
+    cp, sp = math.cos(pitch), math.sin(pitch)
+    y, z = y * cp - z * sp, y * sp + z * cp
+    return x, y, z
+
+
+def cube_polygons(state, yaw, pitch, width, height, zoom=1.0,
+                  camera=CAMERA_DISTANCE):
+    """Projeta o cubo em perspectiva e devolve (cor, pontos) em ordem de desenho."""
+    clean = cube.validate_state(state)
+    grid = face_grid(clean)
+    max_x = max_y = 0.0001
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            for sz in (-1, 1):
+                x, y, z = _rotate((sx, sy, sz), yaw, pitch)
+                depth = max(camera - z, 0.5)
+                max_x = max(max_x, abs(x) / depth)
+                max_y = max(max_y, abs(y) / depth)
+    top_margin = 26.0
+    usable_height = max(height - top_margin, 40.0)
+    center_x = width / 2.0
+    center_y = top_margin + usable_height / 2.0 + 2.0
+    half_width = width * 0.43
+    half_height = usable_height * 0.42
+    focal = zoom * min(half_width / max_x, half_height / max_y)
+
+    def project(point):
+        x, y, z = point
+        scale = focal / max(camera - z, 0.5)
+        return (center_x + x * scale, center_y - y * scale)
+
+    polygons = []
+    for face in cube.FACES:
+        right, up, normal = FACE_FRAMES[face]
+        rr = _rotate(right, yaw, pitch)
+        ru = _rotate(up, yaw, pitch)
+        rn = _rotate(normal, yaw, pitch)
+        if rn[2] * camera <= 1.0:
+            continue
+
+        def point_on_face(u, v):
+            return (rn[0] + rr[0] * u + ru[0] * v,
+                    rn[1] + rr[1] * u + ru[1] * v,
+                    rn[2] + rr[2] * u + ru[2] * v)
+
+        tile = [project(point_on_face(u, v))
+                for u, v in ((-1, 1), (1, 1), (1, -1), (-1, -1))]
+        polygons.append((TILE, tile))
+        for row in range(2):
+            for col in range(2):
+                center_u = col - 0.5
+                center_v = 0.5 - row
+                sticker = [
+                    project(point_on_face(center_u + du, center_v + dv))
+                    for du, dv in ((-STICKER_HALF, STICKER_HALF),
+                                   (STICKER_HALF, STICKER_HALF),
+                                   (STICKER_HALF, -STICKER_HALF),
+                                   (-STICKER_HALF, -STICKER_HALF))
+                ]
+                polygons.append((STICKER_COLORS[grid[face][row][col]],
+                                 _chamfer(sticker)))
+    return polygons
