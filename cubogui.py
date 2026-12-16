@@ -149,6 +149,32 @@ def compare_winner(left_stats, right_stats):
     return "tie"
 
 
+def compare_record(game, case, side, strategy_key, strategy_name,
+                   temperature, seed):
+    """Monta o registro JSONL de uma partida da aba Comparar."""
+    return {
+        "case_id": case["case_id"],
+        "initial_state": case["state"],
+        "difficulty": int(case["distance"]),
+        "side": side,
+        "strategy": strategy_key,
+        "strategy_name": strategy_name,
+        "model": agent.MODEL,
+        "temperature": float(temperature),
+        "seed": int(seed),
+        "limit": int(game["limit"]),
+        "seeds": list(game["seeds"]),
+        "retrievals": game["retrievals"],
+        "moves": game["moves"],
+        "states": game["states"],
+        "history": game["history"],
+        "repetitions": int(game["repetitions"]),
+        "status": game["status"],
+        "total_moves": int(game["total_moves"]),
+        "error": game["error"],
+    }
+
+
 
 
 def face_grid(state):
