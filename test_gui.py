@@ -31,7 +31,6 @@ def require_display(test_case):
 
 @unittest.skipIf(tk is None, "tkinter indisponível")
 class CubeGeometryTests(unittest.TestCase):
-
     def test_face_grid_maps_state_slices(self):
         grid = cubogui.face_grid(cube.SOLVED)
         self.assertEqual(grid["U"], ["WW", "WW"])
@@ -96,7 +95,6 @@ class CubeGeometryTests(unittest.TestCase):
 
 @unittest.skipIf(tk is None, "tkinter indisponível")
 class CubeAppTests(unittest.TestCase):
-
     def setUp(self):
         self.root = require_display(self)
         self.root.withdraw()
@@ -197,6 +195,58 @@ class CubeAppTests(unittest.TestCase):
             viewer._wheel(-120)
         self.assertGreaterEqual(viewer.zoom, 0.65)
 
+    def test_rag_modes_change_number_of_retrieved_examples(self):
+        app = self.make_app()
+        examples = agent.load_examples()
+        state = cuboeval.state_for_difficulty(2, 42)
+        for mode, k in (("1", 1), ("2", 2), ("3", 3),
+                        ("all", len(examples))):
+            app.rag.set(mode)
+            expected = cuboeval.format_examples([
+                {"number": example.number, "score": int(score)}
+                for example, score in agent.retrieve(state, examples, k=k)])
+            self.assertEqual(app.retrieved_label.cget("text"),
+                             "exemplos recuperados: " + expected, mode)
+        app.rag.set("off")
+        self.assertEqual(app.retrieved_label.cget("text"),
+                         "exemplos recuperados: —")
+        self.assertEqual(app._preview_retrieval(), cuboeval.DASH)
+
+    def test_rag_mode_controls_examples_sent_to_model(self):
+        initial = cuboeval.state_for_difficulty(1, 42)
+        move = next(m for m in cube.MOVES
+                    if cube.apply_move(initial, m) == cube.SOLVED)
+        ask = mock.Mock(return_value=move)
+        app = self.make_app(ask=ask)
+        self.configure_fake_game(app, rag="3")
+        app.start_game()
+        self.pump(app)
+        self.assertEqual(app.last_game["status"], "solved")
+        self.assertEqual(len(app.last_game["retrievals"][0]), 3)
+        prompt = ask.call_args.args[0]
+        self.assertEqual(prompt.count("Example "), 3)
+        self.assertNotIn("RAG", prompt.splitlines()[0])
+        app2 = self.make_app(ask=mock.Mock(return_value=move))
+        self.configure_fake_game(app2, rag="off")
+        app2.start_game()
+        self.pump(app2)
+        self.assertEqual(app2.last_game["retrievals"][0], [])
+
+    def test_all_rag_mode_uses_every_example(self):
+        initial = cuboeval.state_for_difficulty(1, 42)
+        move = next(m for m in cube.MOVES
+                    if cube.apply_move(initial, m) == cube.SOLVED)
+        ask = mock.Mock(return_value=move)
+        app = self.make_app(ask=ask)
+        self.configure_fake_game(app, rag="all")
+        examples = agent.load_examples()
+        app.start_game()
+        self.pump(app)
+        self.assertEqual(len(app.last_game["retrievals"][0]),
+                         len(examples))
+        self.assertIn(f"RAG todos ({len(examples)})",
+                      app.log_text.get("1.0", "end"))
+
     def test_fake_game_solves_and_updates_current_cube(self):
         initial = cuboeval.state_for_difficulty(1, 42)
         move = next(m for m in cube.MOVES
@@ -278,6 +328,67 @@ class CubeAppTests(unittest.TestCase):
         app.difficulty.set(3)
         self.assertEqual(app.initial_state, before)
         self.pump(app)
+
+    def test_benchmark_summary_fills_table_and_labels(self):
+        records = [
+            {"rag": False, "temperature": 0.0, "status": "solved",
+             "total_moves": 1, "difficulty": 1, "repetitions": 0},
+            {"rag": False, "temperature": 0.0, "status": "move_limit",
+             "total_moves": 8, "difficulty": 2, "repetitions": 1},
+            {"rag": True, "temperature": 0.0, "status": "move_limit",
+             "total_moves": 8, "difficulty": 1, "repetitions": 0},
+            {"rag": True, "temperature": 0.0, "status": "move_limit",
+             "total_moves": 8, "difficulty": 2, "repetitions": 1},
+        ]
+        app = self.make_app()
+        app._show_benchmark_summary(records)
+        rows = app.table.get_children()
+        self.assertEqual(len(rows), 6)
+        first = tuple(app.table.item(rows[0], "values"))
+        self.assertEqual(first, ("desligado", "0.0", "1/2 (50.0%)", "1/2", "0",
+                                 "1.0", "0.0"))
+        second = tuple(app.table.item(rows[1], "values"))
+        self.assertEqual(second, ("ligado", "0.0", "0/2 (0.0%)", "1/2", "0",
+                                  "—", "—"))
+        self.assertIn("T=0.0: -50.0 p.p.", app.rag_effect_label.cget("text"))
+        self.assertIn("1: 1/1", app.distance_labels[0].cget("text"))
+        self.assertIn("1: 0/1", app.distance_labels[1].cget("text"))
+        empty = tuple(app.table.item(rows[2], "values"))
+        self.assertEqual(empty[2], "—")
+
+    def test_benchmark_worker_reports_progress_and_partial_run(self):
+        record = {
+            "case_id": "case-01", "rag": False, "temperature": 0.0,
+            "status": "solved", "total_moves": 1, "difficulty": 1,
+            "repetitions": 0,
+        }
+
+        def fake_run(output_path, seed=42, resume=False, progress=None, ask=None,
+                     info=None):
+            self.assertEqual(seed, 42)
+            self.assertFalse(resume)
+            if progress:
+                progress(1, 120, record)
+            return {"records": [record], "done": 1, "total": 120,
+                    "error": None, "output": str(output_path)}
+
+        app = self.make_app()
+        with TemporaryDirectory() as folder:
+            output = Path(folder) / "bench.jsonl"
+            app.bench_output.set(str(output))
+            app.bench_resume.set(False)
+            with mock.patch("cubogui.agent.run_benchmark", side_effect=fake_run):
+                app.start_benchmark()
+                self.assertEqual(app.busy, "benchmark")
+                self.pump(app, timeout=5.0)
+            self.assertIsNone(app.busy)
+            self.assertEqual(app.progress_label.cget("text"), "1/120")
+            status = app.bench_status.cget("text")
+            self.assertIn("execução parcial: 1/120", status)
+            self.assertIn("retome com", status)
+            rows = app.table.get_children()
+            self.assertEqual(tuple(app.table.item(rows[0], "values"))[2],
+                             "1/1 (100.0%)")
 
 
 if __name__ == "__main__":
