@@ -846,3 +846,79 @@ class CubeApp:
     def _game_error(self, message):
         self._set_status("Não deu para começar", DANGER)
         self.retrieved_label.configure(text=message, fg=DANGER)
+
+    def start_game(self):
+        if self.busy:
+            return
+        try:
+            temperature = cuboeval.parse_temperature(self.temperature.get())
+        except (ValueError, argparse.ArgumentTypeError) as exc:
+            return self._game_error(str(exc))
+        try:
+            seed = cuboeval.parse_seed(self.seed.get())
+        except (ValueError, argparse.ArgumentTypeError) as exc:
+            return self._game_error(str(exc))
+        try:
+            attempts = int(str(self.attempts.get()).strip())
+            if not 1 <= attempts <= 5:
+                raise ValueError
+        except (TypeError, ValueError):
+            return self._game_error("tentativas inválidas; use um inteiro de 1 a 5.")
+        difficulty = int(self.difficulty.get())
+        mode = self.rag.get()
+        rag = mode != "off"
+        examples = None
+        retrieval_k = 0
+        if rag:
+            examples = self._examples_or_none()
+            if examples is None:
+                return self._game_error(
+                    "não consegui ler o RAG.md; desligue o RAG ou confira o arquivo.")
+            retrieval_k = self._retrieval_k(examples, mode)
+            rag_label = (f"todos ({len(examples)})" if mode == "all"
+                         else f"{retrieval_k} exemplo(s)")
+        else:
+            rag_label = "desligado"
+        initial = cuboeval.state_for_difficulty(difficulty, seed)
+        self.initial_state = initial
+        self.current_state = initial
+        self.viewer.set_state(initial, "INICIAL", MUTED)
+        self._clear_log()
+        self.last_game = None
+        self._set_status("Consultando o modelo…", INK)
+        self.stats_label.configure(
+            text="giro atual: —   ·   giros: 0/8   ·   repetições: 0")
+        self.retrieved_label.configure(
+            text="exemplos recuperados: " + self._preview_retrieval(), fg=MUTED)
+        self._append_log(
+            f"partida · dificuldade {difficulty} · RAG {rag_label} · "
+            f"temperatura {temperature:g} · semente {seed} · tentativas {attempts}")
+        self.play_button.configure(text="Jogando…")
+        self._set_busy("game")
+        threading.Thread(
+            target=self._game_worker,
+            args=(initial, temperature, seed, rag, examples, attempts,
+                  difficulty, retrieval_k),
+            daemon=True).start()
+        self._schedule_poll()
+
+    def _game_worker(self, initial, temperature, seed, rag, examples, attempts,
+                     difficulty, retrieval_k=2):
+        put = self._messages.put
+        games = []
+        try:
+            for attempt in range(attempts):
+                put(("game_attempt", attempt + 1, attempts))
+                game = agent.play_game(
+                    initial, temperature, seed=seed, rag=rag, examples=examples,
+                    ask=self.ask, case_index=attempt, difficulty=difficulty,
+                    on_step=lambda event: put(("game_step", event)),
+                    retrieval_k=retrieval_k)
+                games.append(game)
+                put(("game_finished", game))
+        except agent.OllamaError as exc:
+            put(("game_error", f"falha do serviço: {exc}"))
+        except Exception as exc:
+            put(("game_error", f"erro inesperado: {exc}"))
+        finally:
+            put(("game_done", games))
