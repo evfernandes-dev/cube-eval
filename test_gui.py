@@ -436,5 +436,90 @@ class CompareTabTests(unittest.TestCase):
         self.assertEqual(
             cubogui.compare_winner(stats(2, 2, 10), stats(2, 2, 10)), "tie")
 
+    def test_scoreboard_highlights_winner_and_shows_tie(self):
+        app = self.make_app()
+        left = cubogui.compare_stats([
+            {"status": "solved", "total_moves": 2, "repetitions": 0,
+             "difficulty": 1, "history": []},
+            {"status": "solved", "total_moves": 3, "repetitions": 1,
+             "difficulty": 2, "history": []},
+        ], [])
+        right = cubogui.compare_stats([
+            {"status": "move_limit", "total_moves": 8, "repetitions": 2,
+             "difficulty": 1, "history": []},
+        ], [])
+        winner = cubogui.compare_winner(left, right)
+        self.assertEqual(winner, "left")
+        app._show_compare_scoreboard({
+            "left_stats": left, "right_stats": right, "winner": winner,
+            "left_strategy": "flash", "right_strategy": "fast",
+            "left_strategy_name": "Hybrid (Flash)",
+            "right_strategy_name": "Hybrid (Fast)",
+        })
+        self.assertEqual(app.compare_left_panel.cget("highlightbackground"),
+                         cubogui.SUCCESS)
+        self.assertEqual(app.compare_right_panel.cget("highlightbackground"),
+                         cubogui.BORDER)
+        self.assertIn("Vencedor: esquerda",
+                      app.compare_winner_label.cget("text"))
+        text = app.compare_left_score_label.cget("text")
+        self.assertIn("Resolvidos: 2/2", text)
+        self.assertIn("Média de jogadas nos acertos: 2.5", text)
+        difficulty = app.compare_left_difficulty_label.cget("text")
+        self.assertIn("1: 1/1", difficulty)
+        self.assertIn("2: 1/1", difficulty)
+        self.assertIn("3: 0/0", difficulty)
+        tie = cubogui.compare_stats([], [])
+        self.assertEqual(tie["mean_moves"], 0.0)
+        self.assertEqual(cubogui.compare_winner(tie, tie), "tie")
+        app._show_compare_scoreboard({
+            "left_stats": tie, "right_stats": tie, "winner": "tie",
+            "left_strategy": "flash", "right_strategy": "fast",
+        })
+        self.assertEqual(app.compare_winner_label.cget("text"), "Empate")
+        self.assertIn("Média de jogadas nos acertos: 0",
+                      app.compare_left_score_label.cget("text"))
+        self.assertEqual(app.compare_left_panel.cget("highlightbackground"),
+                         cubogui.BORDER)
+        self.assertEqual(app.compare_right_panel.cget("highlightbackground"),
+                         cubogui.BORDER)
+
+    def test_same_seed_on_both_sides(self):
+        initial = cuboeval.state_for_difficulty(1, 42)
+        solve = next(move for move in cube.MOVES
+                     if cube.apply_move(initial, move) == cube.SOLVED)
+        calls = []
+
+        def fake_ask(prompt, **kwargs):
+            calls.append((prompt, kwargs))
+            return solve
+
+        app = self.make_app(ask=fake_ask)
+        app.compare_difficulty.set("1")
+        app.compare_temperature.set("0.5")
+        app.compare_seed.set("42")
+        self.root.update()
+        app.start_compare()
+        self.assertEqual(app.busy, "compare")
+        self.pump(app)
+        self.assertIsNone(app.busy)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[0][1]["seed"], 43)
+        self.assertEqual(calls[1][1]["seed"], 43)
+        self.assertEqual(calls[0][1]["temperature"], 0.5)
+        self.assertEqual(calls[1][1]["temperature"], 0.5)
+        result = app.last_compare
+        left = result["left_games"][0]
+        right = result["right_games"][0]
+        self.assertEqual(left["initial_state"], initial)
+        self.assertEqual(right["initial_state"], initial)
+        self.assertEqual(left["seeds"], [43])
+        self.assertEqual(right["seeds"], [43])
+        self.assertEqual(left["status"], "solved")
+        self.assertEqual(right["status"], "solved")
+        self.assertEqual(result["left_strategy"], "flash")
+        self.assertEqual(result["right_strategy"], "fast")
+        self.assertEqual(result["winner"], "tie")
+
 if __name__ == "__main__":
     unittest.main()
