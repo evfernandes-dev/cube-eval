@@ -90,3 +90,14 @@ class FlashStrategyTests(unittest.TestCase):
                 item["corner"],
                 agent.similarity(QUERY, example.state))
             self.assertIn("hybrid", item)
+
+    def test_cycle_avoidance_marks_revisiting_moves(self):
+        initial = cube.apply_move(cube.SOLVED, "U")
+        result = flash.select(initial, [], {initial, cube.SOLVED})
+        self.assertIn("U'", result["avoid"])
+        self.assertNotIn("U'", result["allowed_moves"])
+        self.assertTrue(set(result["allowed_moves"]).isdisjoint(result["avoid"]))
+        for move in result["allowed_moves"]:
+            self.assertNotIn(cube.apply_move(initial, move),
+                             {initial, cube.SOLVED})
+        self.assertFalse(result["debug"]["cycle"]["fallback_all_visited"])
