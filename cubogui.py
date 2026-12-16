@@ -652,3 +652,104 @@ class CubeApp:
         self.log_text.tag_configure("warn", foreground=WARNING)
         self.log_text.tag_configure("err", foreground=DANGER)
         self.log_text.configure(state="disabled")
+
+    def _build_benchmark(self, tab):
+        tab.columnconfigure(0, weight=1)
+        tab.rowconfigure(1, weight=1)
+        controls = self._card(tab)
+        controls.grid(row=0, column=0, sticky="ew")
+        inner = tk.Frame(controls, bg=PANEL)
+        inner.pack(fill="x", padx=14, pady=12)
+        top = tk.Frame(inner, bg=PANEL)
+        top.pack(fill="x")
+        tk.Label(top, text="Benchmark", font=self.font_section, fg=INK,
+                 bg=PANEL).pack(side="left")
+        tk.Label(top, text="120 partidas · 6 condições · 20 casos pareados",
+                 font=self.font_small, fg=MUTED, bg=PANEL).pack(side="right")
+
+        row = tk.Frame(inner, bg=PANEL)
+        row.pack(fill="x", pady=(10, 0))
+        tk.Label(row, text="Semente", font=self.font_small, fg=MUTED,
+                 bg=PANEL).pack(side="left")
+        self.bench_seed_entry = ttk.Entry(row, textvariable=self.bench_seed,
+                                          width=7, style="Field.TEntry",
+                                          font=self.font_mono)
+        self.bench_seed_entry.pack(side="left", padx=(8, 16))
+        tk.Label(row, text="Arquivo", font=self.font_small, fg=MUTED,
+                 bg=PANEL).pack(side="left")
+        self.bench_output_entry = ttk.Entry(row, textvariable=self.bench_output,
+                                            style="Field.TEntry",
+                                            font=self.font_mono)
+        self.bench_output_entry.pack(side="left", fill="x", expand=True,
+                                     padx=(8, 16))
+        self.resume_check = ttk.Checkbutton(
+            row, text="Retomar se existir", variable=self.bench_resume,
+            style="Card.TCheckbutton")
+        self.resume_check.pack(side="left", padx=(0, 12))
+        self.run_bench_button = ttk.Button(row, text="Rodar benchmark",
+                                           style="Primary.TButton",
+                                           command=self.start_benchmark)
+        self.run_bench_button.pack(side="left")
+
+        progress_row = tk.Frame(inner, bg=PANEL)
+        progress_row.pack(fill="x", pady=(10, 0))
+        self.progress = ttk.Progressbar(
+            progress_row, style="App.Horizontal.TProgressbar",
+            mode="determinate", maximum=BENCHMARK_TOTAL, value=0)
+        self.progress.pack(side="left", fill="x", expand=True)
+        self.progress_label = tk.Label(
+            progress_row, text=f"0/{BENCHMARK_TOTAL}", font=self.font_mono,
+            fg=MUTED, bg=PANEL, width=8, anchor="e")
+        self.progress_label.pack(side="left", padx=(10, 0))
+        self.bench_status = tk.Label(
+            inner, text="Aguardando.", font=self.font_small, fg=MUTED, bg=PANEL,
+            anchor="w", justify="left", wraplength=900)
+        self.bench_status.pack(fill="x", pady=(8, 0))
+
+        results = self._card(tab)
+        results.grid(row=1, column=0, sticky="nsew", pady=(10, 0))
+        results_inner = tk.Frame(results, bg=PANEL)
+        results_inner.pack(fill="both", expand=True, padx=14, pady=12)
+        head = tk.Frame(results_inner, bg=PANEL)
+        head.pack(fill="x")
+        tk.Label(head, text="Resultados", font=self.font_section, fg=INK,
+                 bg=PANEL).pack(side="left")
+        tk.Label(head, text="por condição · 20 casos cada", font=self.font_small,
+                 fg=MUTED, bg=PANEL).pack(side="right")
+
+        columns = ("rag", "temp", "solved", "repeated", "invalid", "moves", "extra")
+        headings = {
+            "rag": ("RAG", 96), "temp": ("Temp", 60),
+            "solved": ("Resolvidos", 150), "repeated": ("Repetição", 96),
+            "invalid": ("Inválidas", 78), "moves": ("Giros", 64),
+            "extra": ("Extras", 64),
+        }
+        self.table = ttk.Treeview(results_inner, columns=columns, show="headings",
+                                  height=6, style="App.Treeview",
+                                  selectmode="none")
+        for key in columns:
+            title, width = headings[key]
+            self.table.heading(key, text=title, anchor="center")
+            self.table.column(key, width=width, minwidth=width, anchor="center",
+                              stretch=(key == "solved"))
+        self.table.tag_configure("odd", background="#0d1015")
+        self.table.pack(fill="x", pady=(8, 0))
+
+        tk.Frame(results_inner, bg=BORDER_SOFT, height=1).pack(fill="x",
+                                                               pady=(10, 8))
+        self.rag_effect_label = tk.Label(
+            results_inner, text="", font=self.font_mono, fg=INK, bg=PANEL,
+            anchor="w", justify="left", wraplength=900)
+        self.rag_effect_label.pack(fill="x")
+        tk.Label(results_inner, text="Acertos por distância inicial (resolvidos/total)",
+                 font=self.font_small_bold, fg=MUTED,
+                 bg=PANEL).pack(anchor="w", pady=(8, 2))
+        distance_grid = tk.Frame(results_inner, bg=PANEL)
+        distance_grid.pack(fill="x")
+        self.distance_labels = []
+        for index in range(6):
+            label = tk.Label(distance_grid, text="", font=self.font_mono, fg=INK,
+                             bg=PANEL, anchor="w", justify="left")
+            label.grid(row=index // 2, column=index % 2, sticky="w",
+                       padx=(0, 24), pady=1)
+            self.distance_labels.append(label)
