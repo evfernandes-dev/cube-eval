@@ -86,6 +86,49 @@ def compare_copy_stats(game, examples):
     return copies, opportunities
 
 
+def compare_stats(games, examples=()):
+    """Resumo do placar de um lado; sem acertos a média fica em 0."""
+    games = list(games or ())
+    solved = [game for game in games if game.get("status") == "solved"]
+    solved_moves = [int(game.get("total_moves") or 0) for game in solved]
+    total_moves = sum(int(game.get("total_moves") or 0) for game in games)
+    mean_moves = (sum(solved_moves) / len(solved_moves)
+                  if solved_moves else 0.0)
+    by_difficulty = {distance: {"total": 0, "solved": 0}
+                     for distance in (1, 2, 3)}
+    for game in games:
+        try:
+            distance = int(game.get("difficulty"))
+        except (TypeError, ValueError):
+            continue
+        if distance not in by_difficulty:
+            continue
+        by_difficulty[distance]["total"] += 1
+        if game.get("status") == "solved":
+            by_difficulty[distance]["solved"] += 1
+    copies = 0
+    opportunities = 0
+    for game in games:
+        game_copies, game_opportunities = compare_copy_stats(game, examples)
+        copies += game_copies
+        opportunities += game_opportunities
+    copy_rate = copies / opportunities if opportunities else 0.0
+    return {
+        "games": len(games),
+        "solved": len(solved),
+        "repetitions": sum(int(game.get("repetitions") or 0)
+                           for game in games),
+        "invalid": sum(1 for game in games
+                       if game.get("status") == "invalid_response"),
+        "total_moves": total_moves,
+        "mean_moves": mean_moves,
+        "by_difficulty": by_difficulty,
+        "copy_copies": copies,
+        "copy_opportunities": opportunities,
+        "copy_rate": copy_rate,
+    }
+
+
 
 
 def face_grid(state):
