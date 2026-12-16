@@ -197,6 +197,88 @@ class CubeAppTests(unittest.TestCase):
             viewer._wheel(-120)
         self.assertGreaterEqual(viewer.zoom, 0.65)
 
+    def test_fake_game_solves_and_updates_current_cube(self):
+        initial = cuboeval.state_for_difficulty(1, 42)
+        move = next(m for m in cube.MOVES
+                    if cube.apply_move(initial, m) == cube.SOLVED)
+        ask = mock.Mock(return_value=move)
+        app = self.make_app(ask=ask)
+        self.configure_fake_game(app)
+        app.start_game()
+        self.assertEqual(app.busy, "game")
+        self.pump(app)
+        self.assertIsNone(app.busy)
+        self.assertEqual(app.last_game["status"], "solved")
+        self.assertEqual(app.last_game["moves"], [move])
+        self.assertEqual(app.initial_state, initial)
+        self.assertEqual(app.current_state, cube.SOLVED)
+        self.assertEqual(app.viewer.state, cube.SOLVED)
+        self.assertEqual(app.viewer.caption, "FINAL")
+        self.assertIn("Resolvido", app.status_title.cget("text"))
+        self.assertEqual(app.status_title.cget("fg"), cubogui.SUCCESS)
+        log = app.log_text.get("1.0", "end")
+        self.assertIn(f"1. {move}", log)
+        self.assertIn("resolvido", log)
+        self.assertEqual(app.play_button.cget("text"), "Jogar partida")
+        self.assertTrue(app.play_button.instate(["!disabled"]))
+        self.assertEqual(ask.call_count, 1)
+
+    def test_invalid_reply_keeps_cube_and_reports_error(self):
+        app = self.make_app(ask=mock.Mock(return_value="nada"))
+        self.configure_fake_game(app)
+        initial = app.initial_state
+        app.start_game()
+        self.pump(app)
+        self.assertIsNone(app.busy)
+        self.assertEqual(app.last_game["status"], "invalid_response")
+        self.assertEqual(app.current_state, initial)
+        self.assertEqual(app.viewer.state, initial)
+        self.assertIn("Resposta inválida", app.status_title.cget("text"))
+        self.assertEqual(app.status_title.cget("fg"), cubogui.DANGER)
+        self.assertIn("resposta inválida", app.log_text.get("1.0", "end"))
+
+    def test_service_error_is_reported_and_controls_return(self):
+        ask = mock.Mock(side_effect=agent.OllamaConnectionError("ollama fora"))
+        app = self.make_app(ask=ask)
+        self.configure_fake_game(app)
+        app.start_game()
+        self.pump(app)
+        self.assertIsNone(app.busy)
+        self.assertEqual(app.status_title.cget("text"), "Falha do serviço")
+        self.assertIn("ollama fora", app.log_text.get("1.0", "end"))
+        self.assertTrue(app.play_button.instate(["!disabled"]))
+        self.assertTrue(app.difficulty_seg._enabled)
+        self.assertTrue(app.temp_entry.instate(["!disabled"]))
+
+    def test_bad_options_block_start_with_message(self):
+        ask = mock.Mock()
+        app = self.make_app(ask=ask)
+        self.configure_fake_game(app)
+        app.temperature.set("abc")
+        app.start_game()
+        self.assertIsNone(app.busy)
+        self.assertEqual(app.status_title.cget("text"), "Não deu para começar")
+        self.assertIn("temperatura", app.retrieved_label.cget("text"))
+        app.temperature.set("0.5")
+        app.seed.set("-1")
+        app.start_game()
+        self.assertIn("semente", app.retrieved_label.cget("text"))
+        app.seed.set("42")
+        app.attempts.set("9")
+        app.start_game()
+        self.assertIn("tentativas", app.retrieved_label.cget("text"))
+        self.assertEqual(ask.call_count, 0)
+
+    def test_preview_traces_are_ignored_while_busy(self):
+        app = self.make_app(ask=mock.Mock(return_value="U"))
+        self.configure_fake_game(app)
+        app.start_game()
+        self.assertEqual(app.busy, "game")
+        before = app.initial_state
+        app.difficulty.set(3)
+        self.assertEqual(app.initial_state, before)
+        self.pump(app)
+
 
 if __name__ == "__main__":
     unittest.main()
