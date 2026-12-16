@@ -263,6 +263,177 @@ def _compare_game_result(game, side, case, strategy_key, strategy_name,
     }
 
 
+def run_compare(params, stop_event=None, emit=None, ask=None):
+    """Roda a comparação alternada sem depender da interface gráfica.
+
+    Usa o mesmo estado, passos, registros e placar da aba Comparar. Emite as
+    mesmas mensagens da fila da GUI quando emit é informado e devolve o
+    dicionário final do compare_done.
+    """
+    if stop_event is None:
+        stop_event = threading.Event()
+
+    def send(message):
+        if emit is not None:
+            emit(message)
+
+    left_key = params["left_key"]
+    right_key = params["right_key"]
+    cases = params["cases"]
+    examples = params["examples"]
+    seed = params["seed"]
+    temperature = params["temperature"]
+    mode_all = params["mode_all"]
+    output = params["output"]
+    existing = params["existing"]
+    all_records = list(existing)
+    collected = []
+    stopped = False
+    error = None
+    left_strategy_name = left_key
+    right_strategy_name = right_key
+    try:
+        left_strategy = rags.load(left_key)
+        right_strategy = rags.load(right_key)
+        left_strategy_name = left_strategy.NAME
+        right_strategy_name = right_strategy.NAME
+        strategies = {
+            "left": (left_key, left_strategy),
+            "right": (right_key, right_strategy),
+        }
+        existing_by_key = {}
+        if mode_all:
+            for record in existing:
+                side = _compare_record_side(record, left_key, right_key)
+                existing_by_key[(record["case_id"], side)] = record
+        for case_index, case in enumerate(cases):
+            if stop_event.is_set():
+                stopped = True
+                break
+            case_id = case["case_id"]
+            existing_sides = {
+                "left": existing_by_key.get((case_id, "left")),
+                "right": existing_by_key.get((case_id, "right")),
+            }
+            if (mode_all and existing_sides["left"] is not None
+                    and existing_sides["right"] is not None):
+                send(("compare_progress", case_index + 1, len(cases),
+                      case_id))
+                continue
+            send(("compare_case_start", case_index, len(cases), case))
+            side_games = {}
+            for side_name in ("left", "right"):
+                if existing_sides[side_name] is not None:
+                    side_games[side_name] = existing_sides[side_name]
+                else:
+                    side_games[side_name] = agent.new_game_state(
+                        case["state"])
+            games = {
+                "left": existing_sides["left"],
+                "right": existing_sides["right"],
+            }
+            for step_number in range(1, agent.MAX_MOVES + 1):
+                if stop_event.is_set():
+                    stopped = True
+                    break
+                any_active = False
+                for side_name in ("left", "right"):
+                    if games[side_name] is not None:
+                        continue
+                    state_game = side_games[side_name]
+                    any_active = True
+                    if stop_event.is_set():
+                        stopped = True
+                        break
+                    strategy_key, strategy_module = strategies[side_name]
+                    event = agent.play_step(
+                        state_game, temperature, seed, step_number,
+                        case_index=case_index, examples=examples,
+                        strategy=strategy_module, ask=ask)
+                    if event is not None:
+                        send(("compare_step", side_name, event))
+                    finished = (
+                        event is None
+                        or event["status"] == "solved"
+                        or step_number >= agent.MAX_MOVES
+                        or len(state_game["moves"]) >= agent.MAX_MOVES
+                    )
+                    if finished:
+                        game_result = _compare_game_result(
+                            state_game, side_name, case, strategy_key,
+                            strategy_module.NAME, temperature, seed)
+                        games[side_name] = game_result
+                        send(("compare_side_finished", side_name,
+                              game_result))
+                if stopped:
+                    break
+                if not any_active:
+                    break
+                if (games["left"] is not None
+                        and games["right"] is not None):
+                    break
+            if stopped:
+                break
+            if games["left"] is None or games["right"] is None:
+                stopped = True
+                break
+            if mode_all:
+                for side_name in ("left", "right"):
+                    if existing_sides[side_name] is not None:
+                        continue
+                    strategy_key, strategy_module = strategies[side_name]
+                    record = compare_record(
+                        games[side_name], case, side_name, strategy_key,
+                        strategy_module.NAME, temperature, seed)
+                    agent.write_record(output, record)
+                    all_records.append(record)
+            else:
+                collected.extend([games["left"], games["right"]])
+            send(("compare_progress", case_index + 1, len(cases), case_id))
+    except agent.OllamaError as exc:
+        error = f"falha do serviço: {exc}"
+    except Exception as exc:
+        error = f"erro inesperado: {exc}"
+    if mode_all:
+        left_games = []
+        right_games = []
+        for record in all_records:
+            try:
+                side = _compare_record_side(record, left_key, right_key)
+            except ValueError:
+                continue
+            if side == "left":
+                left_games.append(record)
+            else:
+                right_games.append(record)
+    else:
+        left_games = [game for game in collected
+                      if game.get("side") == "left"]
+        right_games = [game for game in collected
+                       if game.get("side") == "right"]
+    left_stats = compare_stats(left_games, examples)
+    right_stats = compare_stats(right_games, examples)
+    winner = compare_winner(left_stats, right_stats)
+    result = {
+        "left_games": left_games,
+        "right_games": right_games,
+        "left_stats": left_stats,
+        "right_stats": right_stats,
+        "winner": winner,
+        "stopped": stopped,
+        "error": error,
+        "mode_all": mode_all,
+        "output": output,
+        "records": list(all_records) if mode_all else [],
+        "left_strategy": left_key,
+        "right_strategy": right_key,
+        "left_strategy_name": left_strategy_name,
+        "right_strategy_name": right_strategy_name,
+        "temperature": float(temperature),
+        "seed": int(seed),
+    }
+    send(("compare_done", result))
+    return result
 
 
 def face_grid(state):
