@@ -77,3 +77,16 @@ class FastStrategyTests(unittest.TestCase):
         expected_count = len([example for example in self.examples
                               if example.state != state])
         self.assertEqual(result["debug"]["candidate_count"], expected_count)
+
+    def test_tie_break_by_example_number(self):
+        state = scramble("R", "U")
+        example_state = scramble("F", "R")
+        after = cube.apply_move(example_state, "U")
+        examples = [agent.Example(9, example_state, "U", after),
+                    agent.Example(3, example_state, "U", after)]
+        result = self.fast.select(state, examples, {state})
+        self.assertEqual([example.number for example, _ in result["retrieved"]],
+                         [3, 9])
+        self.assertEqual([item["number"]
+                          for item in result["debug"]["candidates"]],
+                         [3, 9])
