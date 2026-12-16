@@ -1850,6 +1850,85 @@ class CubeApp:
         self._set_compare_status("Parando com segurança…", WARNING)
         self.compare_stop_button.state(["disabled"])
 
+    def start_compare(self):
+        if self.busy:
+            return
+        try:
+            temperature = cuboeval.parse_temperature(
+                self.compare_temperature.get())
+        except (ValueError, argparse.ArgumentTypeError) as exc:
+            return self._compare_error(str(exc))
+        try:
+            seed = cuboeval.parse_seed(self.compare_seed.get())
+        except (ValueError, argparse.ArgumentTypeError) as exc:
+            return self._compare_error(str(exc))
+        mode = self.compare_difficulty.get()
+        if mode not in ("1", "2", "3", COMPARE_ALL):
+            return self._compare_error(
+                "dificuldade inválida; use 1, 2, 3 ou Todas (20 casos).")
+        available = rags.available()
+        left_key = self.compare_left_strategy.get()
+        right_key = self.compare_right_strategy.get()
+        for key in (left_key, right_key):
+            if key not in available:
+                return self._compare_error(
+                    f"estratégia desconhecida: {key!r}")
+        examples = self._examples_or_none()
+        if examples is None:
+            return self._compare_error(
+                "não consegui ler o RAG.md; confira o arquivo.")
+        try:
+            if mode == COMPARE_ALL:
+                cases = [{"case_id": case["case_id"], "state": case["state"],
+                          "distance": int(case["distance"])}
+                         for case in agent.benchmark_cases(
+                             seed=seed, examples=examples)]
+            else:
+                difficulty = int(mode)
+                state = cuboeval.state_for_difficulty(difficulty, seed)
+                cases = [{"case_id": f"dificuldade-{difficulty}",
+                          "state": state, "distance": difficulty}]
+        except (OSError, ValueError) as exc:
+            return self._compare_error(
+                f"não deu para montar os casos: {exc}")
+        mode_all = mode == COMPARE_ALL
+        output = str(self.compare_output)
+        existing = []
+        if mode_all:
+            target = Path(output)
+            resume = bool(self.compare_resume.get())
+            try:
+                if resume and target.exists():
+                    existing = agent.load_records(target)
+                    check_compare_records(existing, cases, seed, temperature,
+                                          left_key, right_key)
+                elif not resume and target.exists():
+                    target.write_text("", encoding="utf-8")
+            except (OSError, ValueError) as exc:
+                return self._compare_error(
+                    f"não deu para retomar {target.name}: {exc}")
+        self._reset_compare_display(cases[0]["state"])
+        self._set_compare_status("Iniciando comparação…", INK)
+        self.compare_button.configure(text="Comparando…")
+        stop_event = threading.Event()
+        self._compare_stop = stop_event
+        params = {
+            "cases": cases,
+            "seed": seed,
+            "temperature": temperature,
+            "left_key": left_key,
+            "right_key": right_key,
+            "examples": list(examples),
+            "existing": list(existing),
+            "output": output,
+            "mode_all": mode_all,
+        }
+        self._set_busy("compare")
+        threading.Thread(
+            target=self._compare_worker, args=(params, stop_event),
+            daemon=True).start()
+        self._schedule_poll()
+
 
 def enable_dpi_awareness():
     if os.name != "nt":
