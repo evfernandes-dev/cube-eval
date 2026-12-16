@@ -46,3 +46,15 @@ class FastStrategyTests(unittest.TestCase):
         encoded = json.dumps(result["debug"], ensure_ascii=False, sort_keys=True)
         self.assertIn("candidates", encoded)
         self.assertNotIn("Example(", encoded)
+
+    def test_deterministic_same_inputs_same_outputs(self):
+        state = scramble("R", "U2", "F")
+        visited = {state, scramble("R", "U2", "F", "R'")}
+        first = self.fast.select(state, self.examples, visited)
+        second = self.fast.select(state, self.examples, visited)
+        self.assertEqual(first["retrieved"], second["retrieved"])
+        self.assertEqual(first["allowed_moves"], second["allowed_moves"])
+        self.assertEqual(first["avoid"], second["avoid"])
+        self.assertEqual(first["debug"], second["debug"])
+        numbers = [example.number for example, _score in first["retrieved"]]
+        self.assertEqual(len(numbers), len(set(numbers)))
