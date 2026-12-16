@@ -1329,6 +1329,30 @@ class CubeApp:
         self.viewer.set_state(state, "INICIAL", MUTED)
         self._show_ready()
 
+    def _wire_compare_preview(self):
+        for variable in (self.compare_difficulty, self.compare_seed):
+            variable.trace_add("write", self._refresh_compare_preview)
+
+    def _refresh_compare_preview(self, *_args):
+        if self.busy:
+            return
+        try:
+            seed = cuboeval.parse_seed(self.compare_seed.get())
+            mode = self.compare_difficulty.get()
+            if mode == COMPARE_ALL:
+                state = cube.SOLVED
+                caption = "TODAS (20 CASOS)"
+            else:
+                difficulty = int(mode)
+                if difficulty not in (1, 2, 3):
+                    return
+                state = cuboeval.state_for_difficulty(difficulty, seed)
+                caption = "INICIAL"
+        except (ValueError, argparse.ArgumentTypeError, tk.TclError):
+            return
+        for viewer in (self.compare_left_viewer, self.compare_right_viewer):
+            viewer.set_state(state, caption, MUTED)
+
     def _show_ready(self):
         self._set_status("Pronto para jogar", INK)
         self.stats_label.configure(
