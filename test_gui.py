@@ -580,5 +580,70 @@ class CompareTabTests(unittest.TestCase):
         self.assertIn("Cópia: 2/3 (66.7%)",
                       app.compare_left_score_label.cget("text"))
 
+    def test_all_mode_writes_records_and_resumes(self):
+        with TemporaryDirectory() as folder:
+            output = Path(folder) / "results_compare.jsonl"
+            ask = mock.Mock(return_value="?")
+            app = self.make_app(ask=ask)
+            app.compare_output = output
+            app.compare_difficulty.set(cubogui.COMPARE_ALL)
+            app.compare_temperature.set("0.5")
+            app.compare_seed.set("42")
+            app.compare_resume.set(True)
+            self.root.update()
+            with mock.patch.object(agent, "MAX_MOVES", 1):
+                app.start_compare()
+                self.pump(app, timeout=15.0)
+                self.assertIsNone(app.busy)
+                records = agent.load_records(output)
+                self.assertEqual(len(records), 40)
+                self.assertEqual(ask.call_count, 40)
+                self.assertEqual({record["strategy"] for record in records},
+                                 {"flash", "fast"})
+                self.assertEqual({record["side"] for record in records},
+                                 {"left", "right"})
+                self.assertEqual(
+                    len({record["case_id"] for record in records}), 20)
+                resumed_ask = mock.Mock(
+                    side_effect=AssertionError("não deveria chamar"))
+                app.ask = resumed_ask
+                app.start_compare()
+                self.pump(app, timeout=15.0)
+                resumed_ask.assert_not_called()
+                self.assertEqual(len(agent.load_records(output)), 40)
+                result = app.last_compare
+                self.assertEqual(len(result["left_games"]), 20)
+                self.assertEqual(len(result["right_games"]), 20)
+                self.assertEqual(result["left_stats"]["invalid"], 20)
+                self.assertEqual(result["right_stats"]["invalid"], 20)
+
+    def test_stop_compare_interrupts_safely(self):
+        holder = {}
+        calls = []
+
+        def fake_ask(prompt, **kwargs):
+            calls.append(kwargs["seed"])
+            holder["app"].stop_compare()
+            return "?"
+
+        app = self.make_app(ask=fake_ask)
+        holder["app"] = app
+        app.compare_difficulty.set("2")
+        app.compare_temperature.set("0.5")
+        app.compare_seed.set("42")
+        self.root.update()
+        app.start_compare()
+        self.pump(app)
+        self.assertIsNone(app.busy)
+        self.assertEqual(len(calls), 1)
+        result = app.last_compare
+        self.assertTrue(result["stopped"])
+        self.assertIsNone(result["error"])
+        self.assertIn("interrompida",
+                      app.compare_status.cget("text").lower())
+        self.assertFalse(app.compare_button.instate(["disabled"]))
+        self.assertTrue(app.compare_stop_button.instate(["disabled"]))
+
+
 if __name__ == "__main__":
     unittest.main()
