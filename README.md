@@ -7,27 +7,8 @@ temperatures, and records how often it solves, repeats states or answers
 with something that is not a move.
 
 The model plays; Python only validates each answer, applies the move and
-keeps score.
-
-## Quick start
-
-Needs Python 3.11+ (standard library only) and Ollama running locally with
-`qwen2.5:3b` (`ollama pull qwen2.5:3b`). Inference stays local; no external
+keeps score. Everything runs locally through Ollama; no external inference
 API is called.
-
-```console
-python cuboeval.py
-python cuboeval.py --help
-python cuboeval.py --difficulty 2 --rag on --temperature 0.5 --seed 42
-python cuboeval.py --difficulty 2 --rag off --temperature 0.5 --seed 42
-python cuboeval.py --benchmark --seed 42
-python cuboeval.py --benchmark --seed 42 --resume
-python -m unittest -v
-```
-
-The benchmark writes one JSONL line per finished game to `results.jsonl`
-(or `--output PATH`). The file is local and ignored by Git. An interrupted
-run keeps the games already finished and resumes without duplicates.
 
 ## Results (seed 42)
 
@@ -60,13 +41,39 @@ Hits by initial distance (solved/total):
 | on, T=1.0 | 0/6 | 0/7 | 0/7 |
 
 Every `RAG on` game reached the 8-move limit without solving; without
-RAG, 11 games were solved and 49 reached the limit. This is a 20-case
-pilot with one model and one run, not a general ranking of RAG.
+RAG, 11 games were solved and 49 reached the limit. In this run the two
+similar examples did not help and the repeated-state rate stayed high in
+every condition (13–16 of 20). That repeats the cycle problem from
+[hanoi-eval](https://github.com/evfernandes-dev/hanoi-eval), where closed
+loops were also the main failure mode; here Python keeps playing after a
+repeat so we can measure whether the model escapes, instead of stopping at
+the first return. Temperature alone showed no clear pattern (3, 4 and 4
+wins out of 20 without RAG).
+
+## Quick start
+
+Needs Python 3.11+ (standard library only) and Ollama running locally with
+`qwen2.5:3b` (`ollama pull qwen2.5:3b`). Inference stays local; no external
+API is called.
+
+```console
+python cuboeval.py
+python cuboeval.py --help
+python cuboeval.py --difficulty 2 --rag on --temperature 0.5 --seed 42
+python cuboeval.py --difficulty 2 --rag off --temperature 0.5 --seed 42
+python cuboeval.py --benchmark --seed 42
+python cuboeval.py --benchmark --seed 42 --resume
+python -m unittest -v
+```
+
+The benchmark writes one JSONL line per finished game to `results.jsonl`
+(or `--output PATH`). The file is local and ignored by Git. An interrupted
+run keeps the games already finished and resumes without duplicates.
 
 ## The `cuboeval` command
 
-The launcher lives outside the repository, in a folder on `PATH`, and only
-calls the interpreter with the absolute path of `cuboeval.py`. It does not
+The launcher lives outside the repository, in a folder on `PATH`, and calls
+the interpreter with the absolute path of `cuboeval.py`. It does not
 overwrite an existing command.
 
 Windows — create `cuboeval.cmd` in a folder on `PATH` (for example the
@@ -87,6 +94,59 @@ exec "/path/to/python3" -X utf8 "/path/to/cube-eval/cuboeval.py" "$@"
 Open a new terminal and type `cuboeval`. `python cuboeval.py` keeps working
 without installing the launcher. `NO_COLOR=1` or redirected output prints
 the cube with letters instead of ANSI blocks.
+
+## How the pieces map to AI Engineering
+
+- **AI Engineering**: small deterministic tools around a local model —
+  simulator, strict validator, experiment runner, JSONL logs and tests.
+  The model proposes; Python measures.
+- **Agent Harness**: each step sends the current state to Ollama
+  `POST /api/chat` with explicit `temperature`, `seed` and timeout, accepts
+  only a single move token, applies the permutation, tracks visited states
+  and stops on solution, invalid reply or 8 moves. Connection, missing-model
+  and malformed-service errors are reported separately from model mistakes.
+- **Prompt Engineering**: one fixed base prompt (goal, notation, current
+  state, allowed moves, one-token answer). The RAG block is the only
+  difference between conditions.
+- **RAG / Top-K Retrieval / Similarity Search**: `RAG.md` holds nine
+  synthetic examples; only blocks under `Retrieval examples` are read.
+  Similarity encodes the eight corners: same piece + same twist = 2 points,
+  same piece twisted = 1, different piece = 0 (max 16). The two highest
+  scores are retrieved, ties broken by example number, identical starting
+  states excluded. The linear algebra is worked out in `RAG.md`.
+- **Temperature Sampling**: the same 20 cases run at 0.0, 0.5 and 1.0 with
+  a fixed seed per case and step (`seed + case*100 + step`), so conditions
+  are paired.
+- **LLM Evaluation**: 6 conditions × 20 cases = 120 games; tables show
+  solved/total, repeated-state games, invalid replies, mean moves/extra
+  moves on wins, RAG deltas in percentage points and hits by initial
+  distance.
+
+## Limitations
+
+- Pilot only: 20 cases, one model, one seed, one run. The numbers are
+  descriptive and do not establish a general RAG effect.
+- It compares retrieved examples with no examples; it cannot separate the
+  quality of retrieval from the effect of seeing any examples at all.
+- The three RAG-on conditions solved 0/60; the 8-move limit may hide part of
+  the model's ability, and no distance-3 case was solved in any condition.
+- Seeds pair the conditions and logs include model digest and Ollama
+  version, but different Ollama builds or hardware may sample differently.
+
+## Reproduce from a clean clone
+
+```console
+git clone https://github.com/evfernandes-dev/cube-eval.git
+cd cube-eval
+ollama pull qwen2.5:3b
+python -m unittest -v
+python cuboeval.py
+python cuboeval.py --benchmark --seed 42
+```
+
+The full experiment takes a while on CPU; if it stops, run
+`python cuboeval.py --benchmark --seed 42 --resume`. The 120 records stay
+in `results.jsonl`, outside Git.
 
 ## Files
 
