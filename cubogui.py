@@ -759,6 +759,18 @@ class CubeApp:
         self.bench_seed = tk.StringVar(value=str(agent.BENCHMARK_SEED))
         self.bench_output = tk.StringVar(value=str(DEFAULT_OUTPUT))
         self.bench_resume = tk.BooleanVar(value=True)
+        self.compare_difficulty = tk.StringVar(value="2")
+        self.compare_temperature = tk.StringVar(value="0.5")
+        self.compare_seed = tk.StringVar(value="42")
+        self.compare_left_strategy = tk.StringVar(
+            value=COMPARE_LEFT_DEFAULT)
+        self.compare_right_strategy = tk.StringVar(
+            value=COMPARE_RIGHT_DEFAULT)
+        self.compare_resume = tk.BooleanVar(value=True)
+        self.compare_output = DEFAULT_COMPARE_OUTPUT
+        self.last_compare = None
+        self.compare_winner = None
+        self._compare_stop = None
         try:
             self._scale = max(1.0, self.root.winfo_fpixels("1i") / 96.0)
         except tk.TclError:
