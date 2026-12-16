@@ -126,3 +126,29 @@ class FastStrategyTests(unittest.TestCase):
                          [item["number"] for item in ordered])
         self.assertEqual(debug["retrieved"],
                          [example.number for example, _ in result["retrieved"]])
+
+    def test_simulation_rerank_prefers_move_that_solves_current_state(self):
+        current = scramble("R")
+        solved_example = agent.Example(
+            1, scramble("F", "U"), "R'",
+            cube.apply_move(scramble("F", "U"), "R'"))
+        close_example = agent.Example(
+            2, scramble("R", "U"), "U",
+            cube.apply_move(scramble("R", "U"), "U"))
+        result = self.fast.select(current, [solved_example, close_example],
+                                  {current})
+        self.assertEqual([example.number
+                          for example, _ in result["retrieved"]][0], 1)
+        top = next(item for item in result["debug"]["candidates"]
+                   if item["number"] == 1)
+        self.assertTrue(top["solved"])
+        self.assertEqual(top["simulated_state"], cube.SOLVED)
+        self.assertGreaterEqual(top["heuristic"], self.fast.SOLVED_BONUS)
+        with mock.patch.object(cube, "apply_move",
+                               wraps=cube.apply_move) as spy:
+            self.fast.select(current, [solved_example, close_example],
+                             {current})
+        called = [(call.args[0], call.args[1])
+                  for call in spy.call_args_list]
+        self.assertIn((current, "R'"), called)
+        self.assertIn((current, "U"), called)
