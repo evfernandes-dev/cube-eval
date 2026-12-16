@@ -182,5 +182,6 @@ in `results.jsonl`, outside Git.
 - `cuboeval.py` — menu, cube drawing, CLI arguments, evaluation and tables.
 - `cubogui.py` — dark Tkinter interface with perspective 3D cubes rotated with the mouse.
 - `test_cube.py` — offline `unittest` suite with simulated replies only in tests.
+- `test_gui.py` — tests for the 3D projection, mouse rotation and GUI game/benchmark flow.
 - `RAG.md` — English retrieval document and worked linear algebra.
 - `README.md`, `.gitignore`.
