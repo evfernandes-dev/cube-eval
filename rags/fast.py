@@ -1,0 +1,38 @@
+"""Estratégia Hybrid (Fast): RAG híbrido com reranking por simulação e ciclo.
+
+A estratégia tem três partes:
+
+1. Recuperação híbrida: cada exemplo do RAG.md recebe dois sinais medidos
+   entre o estado atual e o "State" do exemplo:
+   - similaridade de cantos do agent.similarity() (peça + torção, 0 a 16);
+   - quantidade de adesivos na mesma posição (0 a 24), um sinal posicional
+     diferente do de cantos.
+   Cada sinal gera um ranking (empate pelo número do exemplo) e os dois
+   rankings são fundidos por Reciprocal Rank Fusion (RRF):
+   soma de 1 / (RRF_K + posição) nos dois rankings. Os primeiros
+   SIMULATION_POOL candidatos do ranking híbrido vão para a simulação.
+
+2. Reranking por simulação: para cada candidato do pool, o giro do exemplo
+   é aplicado ao ESTADO ATUAL com cube.apply_move(). O estado simulado é
+   avaliado por uma heurística leve, sem nenhuma busca de solução:
+   - bônus grande se o estado simulado for o cubo resolvido (cube.is_solved);
+   - similaridade de cantos do estado simulado com cube.SOLVED;
+   - adesivos já na posição certa em relação a cube.SOLVED;
+   - quantidade de faces com os quatro adesivos da mesma cor;
+   - pequena penalidade se o estado simulado já estiver em "visited".
+   O pool é reordenado por essa heurística (empate pelo híbrido, depois pelo
+   número) e no máximo MAX_RETRIEVED = 2 exemplos vão para o prompt.
+
+3. Cycle avoidance: todo giro que leva a um estado em "visited" entra em
+   "avoid" e sai de "allowed_moves". Se todos os giros levarem a estados
+   visitados, não travamos: "allowed_moves" volta a ser cube.MOVES (todos os
+   giros) e o fallback fica registrado no debug. O modelo continua livre
+   para responder qualquer giro válido, inclusive um que estava em "avoid";
+   a estratégia não trata isso como erro.
+
+O dicionário "debug" contém apenas números, textos, listas, booleanos,
+None e dicionários (nada de objetos Example), então é salvável em JSON.
+"""
+
+import agent
+import cube
