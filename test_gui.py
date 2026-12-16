@@ -391,5 +391,50 @@ class CubeAppTests(unittest.TestCase):
                              "1/1 (100.0%)")
 
 
+@unittest.skipIf(tk is None, "tkinter indisponível")
+class CompareTabTests(unittest.TestCase):
+    def setUp(self):
+        self.root = require_display(self)
+        self.root.withdraw()
+        self.addCleanup(self._destroy)
+
+    def _destroy(self):
+        try:
+            self.root.destroy()
+        except tk.TclError:
+            pass
+
+    def make_app(self, ask=None, info=None):
+        app = cubogui.CubeApp(self.root, ask=ask, info=info)
+        self.root.update_idletasks()
+        return app
+
+    def pump(self, app, timeout=10.0):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            self.root.update()
+            if app.busy is None and app._messages.empty():
+                self.root.update()
+                if app.busy is None:
+                    return
+            time.sleep(0.01)
+        self.fail("a interface não terminou a tarefa em segundo plano")
+
+    def test_winner_and_tie_breaks(self):
+        def stats(solved=0, repetitions=0, total_moves=0):
+            return {"solved": solved, "repetitions": repetitions,
+                    "total_moves": total_moves}
+
+        self.assertEqual(
+            cubogui.compare_winner(stats(2, 5, 20), stats(1, 0, 3)), "left")
+        self.assertEqual(
+            cubogui.compare_winner(stats(1, 0, 3), stats(2, 0, 20)), "right")
+        self.assertEqual(
+            cubogui.compare_winner(stats(2, 1, 12), stats(2, 3, 8)), "left")
+        self.assertEqual(
+            cubogui.compare_winner(stats(2, 2, 10), stats(2, 2, 11)), "left")
+        self.assertEqual(
+            cubogui.compare_winner(stats(2, 2, 10), stats(2, 2, 10)), "tie")
+
 if __name__ == "__main__":
     unittest.main()
