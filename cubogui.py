@@ -1970,6 +1970,64 @@ class CubeApp:
         else:
             self._compare_append_log(side, line)
 
+    def _handle_compare_side_finished(self, side, game):
+        final_state = game["states"][-1]
+        status = game["status"]
+        total = int(game["total_moves"])
+        stats_label = self._compare_stats_label(side)
+        if status == "solved":
+            self._compare_viewer(side).set_state(
+                final_state, "FINAL", ACCENT)
+            stats_label.configure(
+                text=f"giro atual: {game['moves'][-1]}   ·   "
+                     f"giros: {total}/{agent.MAX_MOVES}   ·   "
+                     f"repetições: {game.get('repetitions', 0)}")
+            self._compare_append_log(
+                side, f"fim: {cuboeval.STATUS_REASONS['solved']} · "
+                      f"resolvido em {total} giro(s)", "ok")
+        elif status == "invalid_response":
+            self._compare_viewer(side).set_state(final_state, "ERRO", DANGER)
+            validation = game.get("error") or "resposta inválida"
+            stats_label.configure(
+                text=f"resposta inválida   ·   giros: {total}/{agent.MAX_MOVES}"
+                     f"   ·   repetições: {game.get('repetitions', 0)}")
+            self._compare_append_log(
+                side, "fim: o modelo não devolveu um giro válido · "
+                      + validation, "err")
+        else:
+            self._compare_viewer(side).set_state(
+                final_state, "FINAL", WARNING)
+            stats_label.configure(
+                text=f"giro atual: {game['moves'][-1] if game['moves'] else '—'}"
+                     f"   ·   giros: {total}/{agent.MAX_MOVES}   ·   "
+                     f"repetições: {game.get('repetitions', 0)}")
+            self._compare_append_log(
+                side, f"fim: {cuboeval.STATUS_REASONS.get('move_limit', 'acabaram os giros')}"
+                      f" · os {total} giros eram válidos, mas o cubo não ficou "
+                      "resolvido", "warn")
+
+    def _handle_compare_progress(self, done, total, case_id):
+        if self.busy == "compare":
+            self._set_compare_status(
+                f"Comparação em andamento… {done}/{total} casos concluídos",
+                INK)
+
+    def _handle_compare_done(self, result):
+        self.last_compare = result
+        self._show_compare_scoreboard(result)
+        error = result.get("error")
+        if error:
+            self._set_compare_status(
+                f"Comparação encerrada com erro: {error}", DANGER)
+        elif result.get("stopped"):
+            message = "Comparação interrompida com segurança."
+            if result.get("mode_all"):
+                message += " Use Retomar para continuar."
+            self._set_compare_status(message, WARNING)
+        else:
+            self._set_compare_status("Comparação concluída.", SUCCESS)
+        self._set_busy(None)
+
 
 def enable_dpi_awareness():
     if os.name != "nt":
