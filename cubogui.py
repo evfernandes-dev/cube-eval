@@ -447,3 +447,64 @@ class CubeApp:
         y = max(0, (screen_height - height) // 2 - int(8 * scale))
         self.root.geometry(f"{width}x{height}+{x}+{y}")
         self.root.minsize(int(880 * scale), int(660 * scale))
+
+    def _setup_style(self):
+        style = ttk.Style(self.root)
+        if "clam" in style.theme_names():
+            style.theme_use("clam")
+        for name in ("Field.TEntry", "Field.TSpinbox"):
+            style.configure(
+                name, fieldbackground=FIELD, foreground=INK, bordercolor=BORDER,
+                lightcolor=BORDER, darkcolor=BORDER, insertcolor=INK,
+                padding=(8, 5), relief="flat", arrowcolor=MUTED)
+            style.map(
+                name, bordercolor=[("focus", ACCENT)], lightcolor=[("focus", ACCENT)],
+                darkcolor=[("focus", ACCENT)],
+                fieldbackground=[("disabled", "#12151c")],
+                foreground=[("disabled", SOFT)])
+        style.configure(
+            "Primary.TButton", font=self.font_body_bold, background=INK,
+            foreground="#0b0c0f", bordercolor=INK, lightcolor=INK, darkcolor=INK,
+            focuscolor=INK, padding=(16, 8), relief="flat")
+        style.map(
+            "Primary.TButton",
+            background=[("disabled", "#262b36"), ("pressed", "#ffffff"),
+                        ("active", "#ffffff")],
+            foreground=[("disabled", "#6b7385")],
+            bordercolor=[("disabled", "#262b36")],
+            lightcolor=[("disabled", "#262b36")],
+            darkcolor=[("disabled", "#262b36")])
+        style.configure(
+            "Secondary.TButton", font=self.font_small_bold, background=TRACK,
+            foreground=MUTED, bordercolor=BORDER, lightcolor=TRACK,
+            darkcolor=TRACK, focuscolor=TRACK, padding=(9, 6), relief="flat")
+        style.map(
+            "Secondary.TButton",
+            background=[("disabled", "#12151c"), ("pressed", "#222836"),
+                        ("active", "#1c2230")],
+            foreground=[("active", INK), ("disabled", SOFT)],
+            bordercolor=[("disabled", BORDER)],
+            lightcolor=[("active", "#1c2230"), ("disabled", "#12151c")],
+            darkcolor=[("active", "#1c2230"), ("disabled", "#12151c")])
+        style.configure(
+            "Card.TCheckbutton", background=PANEL, foreground=MUTED,
+            font=self.font_small, focuscolor=PANEL, padding=(0, 4),
+            indicatorcolor=FIELD)
+        style.map("Card.TCheckbutton", background=[("active", PANEL)],
+                  foreground=[("disabled", SOFT)],
+                  indicatorcolor=[("selected", ACCENT)])
+        style.configure(
+            "App.Horizontal.TProgressbar", troughcolor=TRACK, background=ACCENT,
+            bordercolor=TRACK, lightcolor=ACCENT, darkcolor=ACCENT, thickness=8)
+        style.configure(
+            "App.Treeview", background=PANEL, fieldbackground=PANEL,
+            foreground=INK, rowheight=28, font=self.font_body, borderwidth=0,
+            relief="flat")
+        style.map("App.Treeview", background=[("selected", "#1c2230")],
+                  foreground=[("selected", INK)])
+        style.configure(
+            "App.Treeview.Heading", background=TRACK, foreground=MUTED,
+            font=self.font_small_bold, relief="flat", padding=(8, 6),
+            borderwidth=0)
+        style.map("App.Treeview.Heading", background=[("active", TRACK)])
+        style.layout("App.Treeview", [("Treeview.treearea", {"sticky": "nswe"})])
