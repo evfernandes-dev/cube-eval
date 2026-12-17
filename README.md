@@ -236,7 +236,10 @@ in `results.jsonl`, outside Git.
 - `agent.py` — RAG loading, similarity, retrieval, prompt, local Ollama call, game loop and benchmark runner.
 - `cuboeval.py` — menu, cube drawing, CLI arguments, evaluation and tables.
 - `cubogui.py` — dark Tkinter interface with perspective 3D cubes rotated with the mouse and Partida, Benchmark and Comparar tabs.
+- `summarize_compare.py` — reads the comparison JSONL and prints the Flash × Fast scoreboard.
 - `test_cube.py` — offline `unittest` suite with simulated replies only in tests.
 - `test_gui.py` — tests for the 3D projection, mouse rotation, GUI game/benchmark flow and the Comparar tab.
+- `test_summarize_compare.py` — tests for `summarize_compare.py` with a fake JSONL.
 - `RAG.md` — English retrieval document and worked linear algebra.
+- `results/compare_flash_fast_t05_s42.jsonl` — the 40-game Flash × Fast run at T=0.5 and seed 42.
 - `README.md`, `.gitignore`.
