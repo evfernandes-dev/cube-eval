@@ -78,6 +78,19 @@ Hits by difficulty (solved/total):
 Copy rate is how often the model's move matched the first retrieved
 example's move: flash 45/118 (38.1%) and fast 50/121 (41.3%).
 
+Observations and limits of this pilot:
+
+- Single run: 20 paired cases, one model (`qwen2.5:3b`), one seed (42), one
+  temperature (0.5) and an 8-move limit; the numbers are descriptive and do
+  not establish a general advantage for either strategy.
+- Both strategies had zero invalid replies. Flash reached the 8-move limit
+  in 12 games and fast in 13, and the solved gap is a single case (8 vs 7).
+- Flash repeated states in 6 games (8 repetitions) while fast repeated none;
+  fast had a higher copy rate (41.3% vs 38.1%) and lower mean moves on wins
+  (2.43 vs 2.75).
+- The winner follows the Comparar tab rule, so solved games outweigh
+  repetitions: flash wins despite repeating more.
+
 ## Quick start
 
 Needs Python 3.11+ (standard library only) and Ollama running locally with
