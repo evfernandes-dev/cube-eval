@@ -104,13 +104,18 @@ def stats_for(games, examples=()):
 
 
 def summarize(games, examples=()):
-    """Monta o placar das duas estratégias."""
+    """Monta o placar das duas estratégias e aponta o vencedor."""
     grouped = group_games(games)
-    return {
-        "strategies": {
-            key: stats_for(grouped[key], examples) for key in STRATEGIES
-        },
+    strategies = {
+        key: stats_for(grouped[key], examples) for key in STRATEGIES
     }
+    left, right = STRATEGIES
+    winner = cubogui.compare_winner(strategies[left], strategies[right])
+    if winner == "left":
+        winner = left
+    elif winner == "right":
+        winner = right
+    return {"strategies": strategies, "winner": winner}
 
 
 def _fmt_rate(solved, games):
@@ -139,6 +144,8 @@ def format_summary(summary):
             f"{key}  {_fmt_rate(stats['solved'], stats['games'])}  "
             f"{stats['repetitions']}  {stats['invalid']}  {mean}  "
             f"{copy_text}")
+    winner = summary["winner"]
+    lines.append("Empate" if winner == "tie" else f"Vencedor: {winner}")
     lines.append("Acerto por dificuldade (resolvidos/total):")
     for key in STRATEGIES:
         stats = stats_by_key[key]
