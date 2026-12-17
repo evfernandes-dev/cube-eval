@@ -60,13 +60,23 @@ strategies) are in `results/compare_flash_fast_t05_s42.jsonl`;
 uses wins only, and Repetitions is the scoreboard's total of returns to an
 already seen state.
 
-| Strategy | Solved | Repetitions | Invalid | Mean moves |
-|---|---|---|---|---|
-| flash | 8/20 (40.0%) | 8 | 0 | 2.75 |
-| fast | 7/20 (35.0%) | 0 | 0 | 2.43 |
+| Strategy | Solved | Repetitions | Invalid | Mean moves | Copy rate |
+|---|---|---|---|---|---|
+| flash | 8/20 (40.0%) | 8 | 0 | 2.75 | 45/118 (38.1%) |
+| fast | 7/20 (35.0%) | 0 | 0 | 2.43 | 50/121 (41.3%) |
 
 Winner: **flash**, by the same rule as the Comparar tab (more solved games,
 then fewer repetitions, then fewer moves).
+
+Hits by difficulty (solved/total):
+
+| Strategy | 1 move | 2 moves | 3 moves |
+|---|---|---|---|
+| flash | 4/6 | 3/7 | 1/7 |
+| fast | 4/6 | 2/7 | 1/7 |
+
+Copy rate is how often the model's move matched the first retrieved
+example's move: flash 45/118 (38.1%) and fast 50/121 (41.3%).
 
 ## Quick start
 
