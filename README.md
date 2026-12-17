@@ -50,6 +50,24 @@ repeat so we can measure whether the model escapes, instead of stopping at
 the first return. Temperature alone showed no clear pattern (3, 4 and 4
 wins out of 20 without RAG).
 
+## Flash × Fast comparison (T=0.5, seed 42)
+
+The Comparar tab's default pairing (`flash`, Hybrid (Flash), on the left;
+`fast`, Hybrid (Fast), on the right) played the same 20 benchmark cases at
+temperature 0.5 and seed 42 with the 8-move limit. All 40 games (20 cases × 2
+strategies) are in `results/compare_flash_fast_t05_s42.jsonl`;
+`summarize_compare.py` reads that file and prints the scoreboard. Mean moves
+uses wins only, and Repetitions is the scoreboard's total of returns to an
+already seen state.
+
+| Strategy | Solved | Repetitions | Invalid | Mean moves |
+|---|---|---|---|---|
+| flash | 8/20 (40.0%) | 8 | 0 | 2.75 |
+| fast | 7/20 (35.0%) | 0 | 0 | 2.43 |
+
+Winner: **flash**, by the same rule as the Comparar tab (more solved games,
+then fewer repetitions, then fewer moves).
+
 ## Quick start
 
 Needs Python 3.11+ (standard library only) and Ollama running locally with
