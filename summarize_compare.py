@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
+import agent
 import cubogui
 
 ROOT = Path(__file__).resolve().parent
@@ -39,8 +40,29 @@ def group_games(games):
     return grouped
 
 
-def stats_for(games):
-    """Conta resolvidos, repetições, inválidos, jogadas e dificuldade."""
+def copy_stats(game, examples):
+    """Conta cópias do giro do 1º exemplo recuperado nos passos válidos."""
+    by_number = {example.number: example for example in examples or ()}
+    copies = 0
+    opportunities = 0
+    for entry in (game or {}).get("history") or ():
+        retrieved = entry.get("retrieved") or ()
+        move = entry.get("move")
+        if not retrieved or move is None:
+            continue
+        first = retrieved[0]
+        number = first.get("number") if isinstance(first, dict) else None
+        example = by_number.get(number)
+        if example is None:
+            continue
+        opportunities += 1
+        if move == example.move:
+            copies += 1
+    return copies, opportunities
+
+
+def stats_for(games, examples=()):
+    """Conta resolvidos, repetições, inválidos, jogadas, dificuldade e cópia."""
     solved = [game for game in games if game.get("status") == "solved"]
     solved_moves = [int(game.get("total_moves") or 0) for game in solved]
     total_moves = sum(int(game.get("total_moves") or 0) for game in games)
@@ -58,6 +80,13 @@ def stats_for(games):
         by_difficulty[distance]["total"] += 1
         if game.get("status") == "solved":
             by_difficulty[distance]["solved"] += 1
+    copies = 0
+    opportunities = 0
+    for game in games:
+        game_copies, game_opportunities = copy_stats(game, examples)
+        copies += game_copies
+        opportunities += game_opportunities
+    copy_rate = copies / opportunities if opportunities else 0.0
     return {
         "games": len(games),
         "solved": len(solved),
@@ -68,13 +97,20 @@ def stats_for(games):
         "total_moves": total_moves,
         "mean_moves": mean_moves,
         "by_difficulty": by_difficulty,
+        "copy_copies": copies,
+        "copy_opportunities": opportunities,
+        "copy_rate": copy_rate,
     }
 
 
-def summarize(games):
+def summarize(games, examples=()):
     """Monta o placar das duas estratégias."""
     grouped = group_games(games)
-    return {"strategies": {key: stats_for(grouped[key]) for key in STRATEGIES}}
+    return {
+        "strategies": {
+            key: stats_for(grouped[key], examples) for key in STRATEGIES
+        },
+    }
 
 
 def _fmt_rate(solved, games):
@@ -91,14 +127,18 @@ def format_summary(summary):
     """Formata o placar em texto."""
     stats_by_key = summary["strategies"]
     lines = [
-        "Estratégia  Resolvidos  Repetições  Inválidos  Média jogadas",
+        "Estratégia  Resolvidos  Repetições  Inválidos  Média jogadas  "
+        "Taxa de cópia",
     ]
     for key in STRATEGIES:
         stats = stats_by_key[key]
         mean = _fmt_mean(stats["mean_moves"]) if stats["solved"] else "—"
+        copy_text = (f"{stats['copy_copies']}/{stats['copy_opportunities']} "
+                     f"({100.0 * stats['copy_rate']:.1f}%)")
         lines.append(
             f"{key}  {_fmt_rate(stats['solved'], stats['games'])}  "
-            f"{stats['repetitions']}  {stats['invalid']}  {mean}")
+            f"{stats['repetitions']}  {stats['invalid']}  {mean}  "
+            f"{copy_text}")
     lines.append("Acerto por dificuldade (resolvidos/total):")
     for key in STRATEGIES:
         stats = stats_by_key[key]
@@ -122,10 +162,11 @@ def main(argv=None):
     args = build_parser().parse_args(argv)
     try:
         games = load_games(args.input)
+        examples = agent.load_examples()
     except (OSError, ValueError) as error:
         print(f"não consegui ler {args.input}: {error}")
         return 2
-    print(format_summary(summarize(games)))
+    print(format_summary(summarize(games, examples)))
     return 0
 
 
