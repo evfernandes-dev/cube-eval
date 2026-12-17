@@ -40,15 +40,34 @@ def group_games(games):
 
 
 def stats_for(games):
-    """Conta resolvidos, repetições e respostas inválidas."""
-    solved = sum(1 for game in games if game.get("status") == "solved")
+    """Conta resolvidos, repetições, inválidos, jogadas e dificuldade."""
+    solved = [game for game in games if game.get("status") == "solved"]
+    solved_moves = [int(game.get("total_moves") or 0) for game in solved]
+    total_moves = sum(int(game.get("total_moves") or 0) for game in games)
+    mean_moves = (sum(solved_moves) / len(solved_moves)
+                  if solved_moves else 0.0)
+    by_difficulty = {distance: {"total": 0, "solved": 0}
+                     for distance in (1, 2, 3)}
+    for game in games:
+        try:
+            distance = int(game.get("difficulty"))
+        except (TypeError, ValueError):
+            continue
+        if distance not in by_difficulty:
+            continue
+        by_difficulty[distance]["total"] += 1
+        if game.get("status") == "solved":
+            by_difficulty[distance]["solved"] += 1
     return {
         "games": len(games),
-        "solved": solved,
+        "solved": len(solved),
         "repetitions": sum(int(game.get("repetitions") or 0)
                            for game in games),
         "invalid": sum(1 for game in games
                        if game.get("status") == "invalid_response"),
+        "total_moves": total_moves,
+        "mean_moves": mean_moves,
+        "by_difficulty": by_difficulty,
     }
 
 
@@ -63,14 +82,31 @@ def _fmt_rate(solved, games):
     return f"{solved}/{games} ({pct:.1f}%)"
 
 
+def _fmt_mean(value):
+    text = f"{value:.2f}".rstrip("0").rstrip(".")
+    return text or "0"
+
+
 def format_summary(summary):
     """Formata o placar em texto."""
-    lines = ["Estratégia  Resolvidos  Repetições  Inválidos"]
+    stats_by_key = summary["strategies"]
+    lines = [
+        "Estratégia  Resolvidos  Repetições  Inválidos  Média jogadas",
+    ]
     for key in STRATEGIES:
-        stats = summary["strategies"][key]
+        stats = stats_by_key[key]
+        mean = _fmt_mean(stats["mean_moves"]) if stats["solved"] else "—"
         lines.append(
             f"{key}  {_fmt_rate(stats['solved'], stats['games'])}  "
-            f"{stats['repetitions']}  {stats['invalid']}")
+            f"{stats['repetitions']}  {stats['invalid']}  {mean}")
+    lines.append("Acerto por dificuldade (resolvidos/total):")
+    for key in STRATEGIES:
+        stats = stats_by_key[key]
+        pieces = []
+        for distance in (1, 2, 3):
+            item = stats["by_difficulty"][distance]
+            pieces.append(f"{distance}: {item['solved']}/{item['total']}")
+        lines.append(f"  {key}: " + " · ".join(pieces))
     return "\n".join(lines)
 
 
