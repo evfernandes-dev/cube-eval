@@ -40,8 +40,16 @@ def group_games(games):
 
 
 def stats_for(games):
-    """Placar básico de uma estratégia."""
-    return {"games": len(games)}
+    """Conta resolvidos, repetições e respostas inválidas."""
+    solved = sum(1 for game in games if game.get("status") == "solved")
+    return {
+        "games": len(games),
+        "solved": solved,
+        "repetitions": sum(int(game.get("repetitions") or 0)
+                           for game in games),
+        "invalid": sum(1 for game in games
+                       if game.get("status") == "invalid_response"),
+    }
 
 
 def summarize(games):
@@ -50,12 +58,19 @@ def summarize(games):
     return {"strategies": {key: stats_for(grouped[key]) for key in STRATEGIES}}
 
 
+def _fmt_rate(solved, games):
+    pct = 100.0 * solved / games if games else 0.0
+    return f"{solved}/{games} ({pct:.1f}%)"
+
+
 def format_summary(summary):
     """Formata o placar em texto."""
-    lines = ["Estratégia  Partidas"]
+    lines = ["Estratégia  Resolvidos  Repetições  Inválidos"]
     for key in STRATEGIES:
         stats = summary["strategies"][key]
-        lines.append(f"{key}  {stats['games']}")
+        lines.append(
+            f"{key}  {_fmt_rate(stats['solved'], stats['games'])}  "
+            f"{stats['repetitions']}  {stats['invalid']}")
     return "\n".join(lines)
 
 
