@@ -1545,14 +1545,9 @@ class CubeApp:
         self.retrieved_label.configure(
             text="exemplos recuperados: " + cuboeval.format_examples(retrieved),
             fg=MUTED)
-        line = (f"{step}. {last}  →  giros {step}/{agent.MAX_MOVES} · "
-                f"repetições {repetitions}")
-        if retrieved:
-            line += " · exemplos: " + cuboeval.format_examples(retrieved)
-        if event.get("status") == "solved":
-            self._append_log(line + " · resolvido!", "ok")
-        else:
-            self._append_log(line)
+        text, tag = _step_log(step, last, repetitions, retrieved,
+                              event.get("status"))
+        self._append_log(text, tag)
 
     def _handle_game_finished(self, game):
         self.last_game = game
@@ -1866,14 +1861,9 @@ class CubeApp:
         self._compare_stats_label(side).configure(
             text=f"giro atual: {last}   ·   giros: {step}/{agent.MAX_MOVES}"
                  f"   ·   repetições: {repetitions}")
-        line = (f"{step}. {last}  →  giros {step}/{agent.MAX_MOVES} · "
-                f"repetições {repetitions}")
-        if retrieved:
-            line += " · exemplos: " + cuboeval.format_examples(retrieved)
-        if event.get("status") == "solved":
-            self._compare_append_log(side, line + " · resolvido!", "ok")
-        else:
-            self._compare_append_log(side, line)
+        text, tag = _step_log(step, last, repetitions, retrieved,
+                              event.get("status"))
+        self._compare_append_log(side, text, tag)
 
     def _handle_compare_side_finished(self, side, game):
         final_state = game["states"][-1]
@@ -2029,6 +2019,16 @@ def _append_text(widget, text, tag=None):
         widget.insert("end", text + "\n")
     widget.see("end")
     widget.configure(state="disabled")
+
+
+def _step_log(step, last, repetitions, retrieved, status):
+    line = (f"{step}. {last}  →  giros {step}/{agent.MAX_MOVES} · "
+            f"repetições {repetitions}")
+    if retrieved:
+        line += " · exemplos: " + cuboeval.format_examples(retrieved)
+    if status == "solved":
+        return line + " · resolvido!", "ok"
+    return line, None
 
 
 def enable_dpi_awareness():
