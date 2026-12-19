@@ -182,14 +182,6 @@ def run_game_screen(initial_state, temperature, seed=0, rag=False, examples=None
     return game
 
 
-def draw_pair(initial, current, color=None, stream=None, env=None, width=None):
-    if color is None:
-        color = use_color(stream, env)
-    if color:
-        _enable_windows_ansi()
-    return render_pair(initial, current, color=color, width=width)
-
-
 def _is_tty(stream):
     try:
         return bool(stream.isatty())
