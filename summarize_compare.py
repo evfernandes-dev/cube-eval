@@ -5,11 +5,10 @@ import json
 from pathlib import Path
 
 import agent
-import cubogui
 
 ROOT = Path(__file__).resolve().parent
 DEFAULT_INPUT = ROOT / "results" / "compare_flash_fast_t05_s42.jsonl"
-STRATEGIES = (cubogui.COMPARE_LEFT_DEFAULT, cubogui.COMPARE_RIGHT_DEFAULT)
+STRATEGIES = (agent.COMPARE_LEFT_DEFAULT, agent.COMPARE_RIGHT_DEFAULT)
 
 
 def load_games(path):
