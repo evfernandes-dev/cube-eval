@@ -37,7 +37,6 @@ CORNERS = (
     ("DBL", (14, 23, 18)),
     ("DRB", (15, 7, 22)),
 )
-CORNER_NAMES = tuple(name for name, _ in CORNERS)
 
 
 def corner_colors(state):
