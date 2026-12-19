@@ -26,27 +26,17 @@ só simula giros com cube.apply_move(); quem escolhe o giro é o modelo. O debug
 
 import agent
 import cube
+from rags import _common
 
 NAME = "Hybrid (Flash)"
 MAX_EXAMPLES = 2
 RRF_K = 60
 
 
-def _sticker_matches(state_a, state_b):
-    """Conta adesivos iguais na mesma posição (0 a 24)."""
-    return sum(1 for a, b in zip(state_a, state_b) if a == b)
-
-
-def _uniform_faces(state):
-    """Conta faces com os quatro adesivos da mesma cor (0 a 6)."""
-    return sum(1 for start in range(0, 24, 4)
-               if len(set(state[start:start + 4])) == 1)
-
-
 def _simulation_heuristic(state):
     """Heurística do estado simulado: adesivos resolvidos + faces uniformes."""
-    aligned = sum(1 for a, b in zip(state, cube.SOLVED) if a == b)
-    faces = _uniform_faces(state)
+    aligned = _common.sticker_matches(state, cube.SOLVED)
+    faces = _common.uniform_faces(state)
     return aligned + 4 * faces, aligned, faces
 
 
@@ -74,7 +64,7 @@ def _select_candidates(clean, examples):
             excluded.append(example.number)
             continue
         corner = agent.similarity(clean, example_state)
-        exact = _sticker_matches(clean, example_state)
+        exact = _common.sticker_matches(clean, example_state)
         pool.append({
             "example": example,
             "number": example.number,

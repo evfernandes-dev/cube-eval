@@ -36,6 +36,7 @@ None e dicionários (nada de objetos Example), então é salvável em JSON.
 
 import agent
 import cube
+from rags import _common
 
 NAME = "Hybrid (Fast)"
 
@@ -49,23 +50,12 @@ UNIFORM_FACE_WEIGHT = 5
 CYCLE_PENALTY = 30
 
 
-def _sticker_matches(first, second):
-    """Conta posições (0..23) com a mesma cor nos dois estados."""
-    return sum(1 for a, b in zip(first, second) if a == b)
-
-
-def _uniform_faces(state):
-    """Conta faces (grupos de 4) com os quatro adesivos da mesma cor."""
-    return sum(1 for start in range(0, 24, 4)
-               if len(set(state[start:start + 4])) == 1)
-
-
 def _simulation_score(state, visited):
     """Heurística do estado simulado; devolve números prontos para o debug."""
     solved = cube.is_solved(state)
     corner_score = agent.similarity(state, cube.SOLVED)
-    sticker_score = _sticker_matches(state, cube.SOLVED)
-    uniform = _uniform_faces(state)
+    sticker_score = _common.sticker_matches(state, cube.SOLVED)
+    uniform = _common.uniform_faces(state)
     penalty = CYCLE_PENALTY if state in visited else 0
     heuristic = (CORNER_WEIGHT * corner_score
                  + STICKER_WEIGHT * sticker_score
@@ -111,7 +101,7 @@ def select(state, examples, visited):
                 "number": example.number,
                 "move": example.move,
                 "corner_similarity": agent.similarity(clean, example.state),
-                "sticker_matches": _sticker_matches(clean, example.state),
+                "sticker_matches": _common.sticker_matches(clean, example.state),
                 "index": index,
             })
         corner_order = sorted(
