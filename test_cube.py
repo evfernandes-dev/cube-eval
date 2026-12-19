@@ -1,6 +1,11 @@
+import contextlib
 import io
 import json
+import os
 import re
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -800,7 +805,6 @@ class RecordTests(unittest.TestCase):
         json.dumps(record)
 
     def test_write_record_appends_one_json_line_per_game(self):
-        import tempfile
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "results.jsonl"
             game = self.sample_game()
@@ -846,7 +850,6 @@ class BenchmarkRunnerTests(unittest.TestCase):
             "ollama_version": "0.40.22"}
 
     def test_batch_writes_each_game_and_reports_progress(self):
-        import tempfile
         events = []
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "results.jsonl"
@@ -863,7 +866,6 @@ class BenchmarkRunnerTests(unittest.TestCase):
             self.assertEqual(len(agent.load_records(path)), 120)
 
     def test_interrupted_batch_keeps_finished_games_and_resumes(self):
-        import tempfile
         calls = {"count": 0}
 
         def flaky(prompt, **kwargs):
@@ -895,7 +897,6 @@ class BenchmarkRunnerTests(unittest.TestCase):
             self.assertEqual(len(set(keys)), 120)
 
     def test_existing_output_requires_resume(self):
-        import tempfile
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "results.jsonl"
             path.write_text("{}\n", encoding="utf-8")
@@ -909,7 +910,6 @@ class BenchmarkResumeTests(unittest.TestCase):
             "ollama_version": "0.40.22"}
 
     def test_full_batch_has_all_120_unique_combinations(self):
-        import tempfile
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "results.jsonl"
             result = agent.run_benchmark(path, seed=42, info=self.INFO,
@@ -924,7 +924,6 @@ class BenchmarkResumeTests(unittest.TestCase):
             self.assertEqual(len(keys), 120)
 
     def test_same_case_and_step_share_seeds_between_conditions(self):
-        import tempfile
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "results.jsonl"
             result = agent.run_benchmark(path, seed=42, info=self.INFO,
@@ -940,7 +939,6 @@ class BenchmarkResumeTests(unittest.TestCase):
                 self.assertEqual(seeds.pop(), (42 + case_index * 100 + 1,))
 
     def test_resume_on_complete_file_does_nothing_and_stays_unique(self):
-        import tempfile
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "results.jsonl"
             agent.run_benchmark(path, seed=42, info=self.INFO,
@@ -960,7 +958,6 @@ class BenchmarkResumeTests(unittest.TestCase):
             self.assertEqual(path.read_text(encoding="utf-8"), before)
 
     def test_resume_from_partial_file_completes_without_duplicates(self):
-        import tempfile
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "results.jsonl"
             agent.run_benchmark(path, seed=42, info=self.INFO,
@@ -977,7 +974,6 @@ class BenchmarkResumeTests(unittest.TestCase):
             self.assertEqual(len(keys), len(set(keys)))
 
     def test_resume_refuses_mixed_or_duplicated_records(self):
-        import tempfile
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "results.jsonl"
             first = agent.run_benchmark(path, seed=42, info=self.INFO,
@@ -1172,7 +1168,6 @@ class DenominatorTests(unittest.TestCase):
         self.assertEqual(cuboeval.fmt_delta(-5.0), "-5.0 p.p.")
 
     def test_service_errors_do_not_become_model_losses(self):
-        import tempfile
         info = {"model": "qwen2.5:3b", "model_version": "sha256:abc",
                 "ollama_version": "0.40.22"}
         for error_factory in (
@@ -1202,7 +1197,6 @@ class DenominatorTests(unittest.TestCase):
                 self.assertEqual(sum(row["total"] for row in summary["conditions"]), 2)
 
     def test_partial_batch_uses_real_counts_as_denominators(self):
-        import tempfile
         info = {"model": "qwen2.5:3b", "model_version": "sha256:abc",
                 "ollama_version": "0.40.22"}
         with tempfile.TemporaryDirectory() as folder:
@@ -1410,7 +1404,6 @@ class LiveScreenTests(unittest.TestCase):
         self.assertEqual(events, [])
 
     def test_run_live_game_prints_initial_and_one_screen_per_move(self):
-        import io
         stream = io.StringIO()
         replies = iter(["R'", "U'"])
         game = cuboeval.run_live_game(
@@ -1496,7 +1489,6 @@ class FinalScreenTests(unittest.TestCase):
         self.assertIn("cubo resolvido: não", screen)
 
     def test_run_game_screen_ends_with_the_final_screen(self):
-        import io
         stream = io.StringIO()
         replies = iter(["R'", "U'"])
         game = cuboeval.run_game_screen(
@@ -1543,8 +1535,6 @@ class CommandLineTests(unittest.TestCase):
             self.assertEqual(caught.exception.code, 2)
 
     def test_help_is_in_portuguese_and_covers_options(self):
-        import io
-        import contextlib
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
             with self.assertRaises(SystemExit) as caught:
@@ -1557,8 +1547,6 @@ class CommandLineTests(unittest.TestCase):
             self.assertIn(expected, text.lower())
 
     def test_resume_requires_benchmark(self):
-        import contextlib
-        import io
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
             with self.assertRaises(SystemExit) as caught:
@@ -1576,7 +1564,6 @@ class CommandLineTests(unittest.TestCase):
             self.assertTrue(cube.validate_state(first))
 
     def test_direct_run_needs_no_questions_for_rag_on_and_off(self):
-        import io
         parser = cuboeval.build_parser()
         initial = cuboeval.state_for_difficulty(1, 42)
         solve = next(move for move in cube.MOVES
@@ -1602,7 +1589,6 @@ class CommandLineTests(unittest.TestCase):
             self.assertNotIn("?", output.split("exemplos recuperados:")[0])
 
     def test_direct_attempts_reuse_the_cube_and_shift_the_step_seeds(self):
-        import io
         parser = cuboeval.build_parser()
         initial = cuboeval.state_for_difficulty(1, 42)
         solve = next(move for move in cube.MOVES
@@ -1625,8 +1611,6 @@ class CommandLineTests(unittest.TestCase):
         self.assertIn("tentativa 2/2", stream.getvalue())
 
     def test_service_failure_in_main_is_not_a_model_loss(self):
-        import contextlib
-        import io
         err = io.StringIO()
         with mock.patch("cuboeval.execute_direct",
                         side_effect=agent.OllamaConnectionError("fora do ar")):
@@ -1650,7 +1634,6 @@ class MenuTests(unittest.TestCase):
                 raise EOFError
 
     def test_menu_offers_partida_benchmark_and_sair(self):
-        import io
         stream = io.StringIO()
         code = cuboeval.run_menu(input_func=self.Script(["3"]), stream=stream)
         output = stream.getvalue()
@@ -1662,7 +1645,6 @@ class MenuTests(unittest.TestCase):
         self.assertIn("até mais!", output)
 
     def test_partida_accepts_defaults_from_enter(self):
-        import io
         stream = io.StringIO()
         script = self.Script(["1", "", "", "", "", "", "3"])
         code = cuboeval.run_menu(
@@ -1679,7 +1661,6 @@ class MenuTests(unittest.TestCase):
         self.assertIn("partida final", output)
 
     def test_invalid_entries_reprompt_and_accept_comma(self):
-        import io
         stream = io.StringIO()
         seeds = []
         script = self.Script(["1", "9", "2", "talvez", "off", "1,5", "0,5",
@@ -1706,14 +1687,12 @@ class MenuTests(unittest.TestCase):
         self.assertGreaterEqual(difficulty, 1)
 
     def test_invalid_menu_choice_reprompts(self):
-        import io
         stream = io.StringIO()
         code = cuboeval.run_menu(input_func=self.Script(["x", "3"]), stream=stream)
         self.assertEqual(code, 0)
         self.assertIn("opção inválida; digite 1, 2 ou 3.", stream.getvalue())
 
     def test_ctrl_c_and_eof_end_cleanly(self):
-        import io
         for error in (KeyboardInterrupt, EOFError):
             def broken(prompt, _error=error):
                 raise _error()
@@ -1723,7 +1702,6 @@ class MenuTests(unittest.TestCase):
             self.assertIn("cancelado.", stream.getvalue())
 
     def test_ctrl_c_during_model_call_ends_cleanly(self):
-        import io
         stream = io.StringIO()
 
         def interrupted(*args, **kwargs):
@@ -1736,7 +1714,6 @@ class MenuTests(unittest.TestCase):
         self.assertIn("cancelado.", stream.getvalue())
 
     def test_menu_benchmark_delegates_to_benchmark_runner(self):
-        import io
         stream = io.StringIO()
         captured = {}
 
@@ -1793,8 +1770,6 @@ class BenchmarkOutputTests(unittest.TestCase):
         self.assertNotIn("0/0", table)
 
     def test_complete_benchmark_prints_progress_table_and_count(self):
-        import io
-        import tempfile
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "results.jsonl"
             stream = io.StringIO()
@@ -1811,8 +1786,6 @@ class BenchmarkOutputTests(unittest.TestCase):
             self.assertNotIn("retome com:", output)
 
     def test_partial_benchmark_prints_real_count_and_resume_command(self):
-        import io
-        import tempfile
         calls = {"count": 0}
 
         def flaky(prompt, **kwargs):
@@ -1838,8 +1811,6 @@ class BenchmarkOutputTests(unittest.TestCase):
             self.assertEqual(len(agent.load_records(path)), 5)
 
     def test_interrupted_benchmark_reports_written_records(self):
-        import io
-        import tempfile
         calls = {"count": 0}
 
         def interrupting(prompt, **kwargs):
@@ -1881,8 +1852,6 @@ class BenchmarkOutputTests(unittest.TestCase):
                                       "error": agent.OllamaConnectionError("caiu"),
                                       "records": [], "interrupted": False}):
             self.assertEqual(cuboeval.main(["--benchmark"]), 2)
-        import contextlib
-        import io
         err = io.StringIO()
         with mock.patch("cuboeval.execute_benchmark",
                         side_effect=ValueError("arquivo já existe")):
@@ -1900,9 +1869,6 @@ class BenchmarkOutputTests(unittest.TestCase):
 
 class TerminalModeTests(unittest.TestCase):
     def run_cli(self, args, input_text=None, extra_env=None):
-        import os
-        import subprocess
-        import sys
         env = dict(os.environ)
         env["PYTHONIOENCODING"] = "utf-8"
         if extra_env:
@@ -1954,7 +1920,6 @@ class TerminalModeTests(unittest.TestCase):
         self.assertNotIn("Traceback", output)
 
     def test_menu_and_flags_produce_the_same_game(self):
-        import io
         parser = cuboeval.build_parser()
         for rag_value in ("on", "off"):
             initial = cuboeval.state_for_difficulty(1, 42)
@@ -1997,7 +1962,6 @@ class TerminalModeTests(unittest.TestCase):
             self.assertIn("sequência completa: " + solve, direct_final[0])
 
     def test_menu_namespace_matches_flag_namespace(self):
-        import io
         captured = {}
 
         def fake_execute(args, ask=None, stream=None):
@@ -2018,8 +1982,6 @@ class TerminalModeTests(unittest.TestCase):
 
 class OutsideRootTests(unittest.TestCase):
     def test_corpus_is_read_relative_to_agent_file_from_any_cwd(self):
-        import os
-        import tempfile
         self.assertTrue(agent.RAG_PATH.is_absolute())
         self.assertEqual(agent.RAG_PATH, ROOT / "RAG.md")
         previous = os.getcwd()
@@ -2035,10 +1997,6 @@ class OutsideRootTests(unittest.TestCase):
                 os.chdir(previous)
 
     def test_direct_cli_runs_without_questions_from_outside_the_repo(self):
-        import contextlib
-        import io
-        import os
-        import tempfile
         previous = os.getcwd()
         with tempfile.TemporaryDirectory() as folder:
             os.chdir(folder)
@@ -2072,10 +2030,6 @@ class OutsideRootTests(unittest.TestCase):
                 os.chdir(previous)
 
     def test_cli_subprocess_starts_from_a_temp_folder(self):
-        import os
-        import subprocess
-        import sys
-        import tempfile
         env = dict(os.environ)
         env["PYTHONIOENCODING"] = "utf-8"
         with tempfile.TemporaryDirectory() as folder:
