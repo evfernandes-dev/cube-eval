@@ -5,6 +5,7 @@ Sem Ollama e sem rede: só o simulador de `cube.py` e os mesmos casos de
 relatada no README é habilidade do modelo ou piso do problema.
 """
 
+import argparse
 import collections
 import json
 import math
@@ -156,3 +157,69 @@ def wilson_interval(successes, total, z=1.96):
     margin = z * math.sqrt(phat * (1 - phat) / total
                            + z * z / (4 * total * total)) / denominator
     return max(0.0, center - margin), min(1.0, center + margin)
+
+
+def _rate(successes, total):
+    """Taxa com intervalo de Wilson, pronta para a tabela."""
+    low, high = wilson_interval(successes, total)
+    pct = 100.0 * successes / total if total else 0.0
+    return (f"{successes}/{total} ({pct:.1f}%) "
+            f"IC95% [{100 * low:.1f}%, {100 * high:.1f}%]")
+
+
+def format_report(records, trials=TRIALS, seed=BASELINE_SEED):
+    """Monta o relatório das políticas de controle e dos pares com RAG."""
+    cases = agent.benchmark_cases()
+    counts_off = move_counts(records, rag=False)
+    policies = [
+        ("aleatória uniforme", uniform_policy, trials),
+        (f"constante {CONSTANT_MOVE}", constant_policy, 1),
+        ("distribuição observada", observed_policy(counts_off), trials),
+    ]
+    lines = ["Políticas de controle nos mesmos 20 casos (sem modelo):"]
+    for name, policy, policy_trials in policies:
+        stats = run_policy(policy, cases, trials=policy_trials, seed=seed)
+        lines.append(f"  {name}: {_rate(stats['solved'], stats['games'])} · "
+                     f"jogos com repetição "
+                     f"{stats['repeated']}/{stats['games']}")
+    repeats, total = single_move_games(records, rag=False)
+    lines.append(f"Jogos sem RAG em que o modelo só jogou {CONSTANT_MOVE}: "
+                 f"{repeats}/{total}")
+    lines.append("Giros jogados sem RAG: " + " · ".join(
+        f"{move} {count}" for move, count in counts_off.most_common()))
+    lines.append("McNemar (sem RAG × com RAG), pares do mesmo caso:")
+    for temperature in (None, *agent.TEMPERATURES):
+        result = mcnemar(paired_outcomes(records, temperature=temperature))
+        label = "todas" if temperature is None else f"T={temperature}"
+        lines.append(f"  {label}: {result['only_first']} × "
+                     f"{result['only_second']} discordâncias · "
+                     f"p = {result['p_value']:.4f}")
+    return "\n".join(lines)
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(
+        description="Políticas de controle para o benchmark do cube-eval.")
+    parser.add_argument("--input", default=str(DEFAULT_BENCHMARK),
+                        help="JSONL do benchmark (padrão: %(default)s)")
+    parser.add_argument("--trials", type=int, default=TRIALS,
+                        help="repetições das políticas aleatórias "
+                             "(padrão: %(default)s)")
+    parser.add_argument("--seed", type=int, default=BASELINE_SEED,
+                        help="semente das políticas (padrão: %(default)s)")
+    return parser
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+    try:
+        records = load_records(args.input)
+    except (OSError, ValueError) as error:
+        print(f"não consegui ler {args.input}: {error}")
+        return 2
+    print(format_report(records, trials=args.trials, seed=args.seed))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
