@@ -5,11 +5,16 @@ Sem Ollama e sem rede: só o simulador de `cube.py` e os mesmos casos de
 relatada no README é habilidade do modelo ou piso do problema.
 """
 
+import collections
+import json
 import random
+from pathlib import Path
 
 import agent
 import cube
 
+ROOT = Path(__file__).resolve().parent
+DEFAULT_BENCHMARK = ROOT / "results" / "benchmark_t00-10_s42.jsonl"
 TRIALS = 200
 BASELINE_SEED = 1
 # Giro que o modelo repete em 59,5% das respostas do benchmark.
@@ -74,3 +79,41 @@ def observed_policy(counts):
     def policy(rng, _state):
         return rng.choices(moves, weights)[0]
     return policy
+
+
+def load_records(path=DEFAULT_BENCHMARK):
+    """Lê o JSONL do benchmark versionado em results/."""
+    records = []
+    with Path(path).open(encoding="utf-8") as handle:
+        for number, raw_line in enumerate(handle, start=1):
+            line = raw_line.strip()
+            if not line:
+                continue
+            try:
+                records.append(json.loads(line))
+            except json.JSONDecodeError as error:
+                raise ValueError(f"linha {number} inválida: {error}") from error
+    return records
+
+
+def move_counts(records, rag=None):
+    """Conta os giros jogados, opcionalmente só de uma condição de RAG."""
+    counts = collections.Counter()
+    for record in records:
+        if rag is not None and bool(record.get("rag")) != bool(rag):
+            continue
+        counts.update(record.get("moves") or ())
+    return counts
+
+
+def single_move_games(records, rag=None, move=CONSTANT_MOVE):
+    """Quantos jogos usaram só esse giro, do primeiro passo ao último."""
+    total = repeats = 0
+    for record in records:
+        if rag is not None and bool(record.get("rag")) != bool(rag):
+            continue
+        moves = record.get("moves") or ()
+        total += 1
+        if moves and set(moves) == {move}:
+            repeats += 1
+    return repeats, total
