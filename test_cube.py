@@ -1207,8 +1207,8 @@ class DenominatorTests(unittest.TestCase):
                 "ollama_version": "0.40.22"}
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "results.jsonl"
-            result = agent.run_benchmark(path, seed=42, info=info,
-                                         ask=lambda *args, **kwargs: "?")
+            agent.run_benchmark(path, seed=42, info=info,
+                                ask=lambda *args, **kwargs: "?")
             lines = path.read_text(encoding="utf-8").splitlines()
             path.write_text("\n".join(lines[:17]) + "\n", encoding="utf-8")
             records = agent.load_records(path)
@@ -1863,7 +1863,6 @@ class BenchmarkOutputTests(unittest.TestCase):
             self.assertEqual(len(agent.load_records(path)), 3)
 
     def test_main_wires_benchmark_and_resume(self):
-        from argparse import Namespace
         with mock.patch("cuboeval.execute_benchmark",
                         return_value={"done": 120, "total": 120, "error": None,
                                       "records": [], "interrupted": False}) as run:
