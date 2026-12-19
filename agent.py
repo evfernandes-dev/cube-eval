@@ -307,13 +307,9 @@ def play_step(game, temperature, seed, step_number, case_index=0, examples=(),
                       "allowed_moves": allowed_moves, "avoid": avoid,
                       "debug": debug})
     try:
-        if strategy is not None:
-            result = step(state, temperature, current_seed,
-                          retrieved=retrieved, ask=ask,
-                          allowed_moves=allowed_moves, avoid=avoid)
-        else:
-            result = step(state, temperature, current_seed,
-                          retrieved=retrieved, ask=ask)
+        result = step(state, temperature, current_seed,
+                      retrieved=retrieved, ask=ask,
+                      allowed_moves=allowed_moves, avoid=avoid)
     except InvalidMove as exc:
         entry.update({"valid": False, "reply": exc.reply, "move": None,
                       "next_state": None, "repeated": False,
