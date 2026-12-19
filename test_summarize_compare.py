@@ -2,6 +2,8 @@
 
 import io
 import json
+import subprocess
+import sys
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -153,6 +155,20 @@ class SummarizeTests(unittest.TestCase):
         self.assertIn("Vencedor: flash", text)
         self.assertIn("Taxa de cópia", text)
 
+
+
+class SemTkinterTests(unittest.TestCase):
+    """O resumo roda onde nao existe ambiente grafico."""
+
+    # sys.modules[nome] = None faz o import seguinte levantar ImportError.
+    CODE = "import sys; sys.modules['tkinter'] = None; import summarize_compare"
+
+    def test_importa_sem_tkinter(self):
+        result = subprocess.run(
+            [sys.executable, "-c", self.CODE],
+            cwd=str(Path(summarize_compare.__file__).resolve().parent),
+            capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 if __name__ == "__main__":
     unittest.main()
