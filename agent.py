@@ -615,3 +615,23 @@ def build_prompt(state, retrieved=(), allowed_moves=None, avoid=()):
     if retrieved:
         lines[-1:-1] = example_block(retrieved)
     return "\n".join(lines)
+
+
+def compare_winner(left_stats, right_stats):
+    """Vencedor: mais resolvidos, menos repetições, menos jogadas; ou empate."""
+    def moves(stats):
+        if "total_moves" in stats:
+            return stats["total_moves"]
+        return stats.get("mean_moves") or 0.0
+
+    left_key = (int(left_stats.get("solved", 0)),
+                -int(left_stats.get("repetitions", 0)),
+                -float(moves(left_stats)))
+    right_key = (int(right_stats.get("solved", 0)),
+                 -int(right_stats.get("repetitions", 0)),
+                 -float(moves(right_stats)))
+    if left_key > right_key:
+        return "left"
+    if right_key > left_key:
+        return "right"
+    return "tie"
