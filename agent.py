@@ -20,6 +20,8 @@ TEMPERATURES = (0.0, 0.5, 1.0)
 CONDITIONS = tuple((rag, temperature) for temperature in TEMPERATURES
                    for rag in (False, True))
 BENCHMARK_SEED = 42
+COMPARE_LEFT_DEFAULT = "flash"
+COMPARE_RIGHT_DEFAULT = "fast"
 EXAMPLE_LINE = re.compile(r"^### Example (\d+)$")
 FIELD_LINES = {
     "state": re.compile(r"^- State \(U R F D L B\): `([^`]+)`$"),
