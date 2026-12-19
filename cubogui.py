@@ -129,24 +129,7 @@ def compare_stats(games, examples=()):
     }
 
 
-def compare_winner(left_stats, right_stats):
-    """Vencedor: mais resolvidos, menos repetições, menos jogadas; ou empate."""
-    def moves(stats):
-        if "total_moves" in stats:
-            return stats["total_moves"]
-        return stats.get("mean_moves") or 0.0
-
-    left_key = (int(left_stats.get("solved", 0)),
-                -int(left_stats.get("repetitions", 0)),
-                -float(moves(left_stats)))
-    right_key = (int(right_stats.get("solved", 0)),
-                 -int(right_stats.get("repetitions", 0)),
-                 -float(moves(right_stats)))
-    if left_key > right_key:
-        return "left"
-    if right_key > left_key:
-        return "right"
-    return "tie"
+compare_winner = agent.compare_winner
 
 
 def compare_record(game, case, side, strategy_key, strategy_name,
