@@ -144,3 +144,15 @@ def mcnemar(pairs):
     tail = sum(math.comb(total, k) for k in range(smaller + 1)) / 2 ** total
     return {"only_first": only_first, "only_second": only_second,
             "p_value": min(1.0, 2 * tail)}
+
+
+def wilson_interval(successes, total, z=1.96):
+    """Intervalo de Wilson de 95% para uma proporção; (0,0; 0,0) se n=0."""
+    if total <= 0:
+        return 0.0, 0.0
+    phat = successes / total
+    denominator = 1 + z * z / total
+    center = (phat + z * z / (2 * total)) / denominator
+    margin = z * math.sqrt(phat * (1 - phat) / total
+                           + z * z / (4 * total * total)) / denominator
+    return max(0.0, center - margin), min(1.0, center + margin)
