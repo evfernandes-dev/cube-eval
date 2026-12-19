@@ -35,10 +35,7 @@ def use_color(stream=None, env=None):
     if "NO_COLOR" in env:
         return False
     stream = stream if stream is not None else sys.stdout
-    try:
-        return bool(stream.isatty())
-    except (AttributeError, OSError, ValueError):
-        return False
+    return _is_tty(stream)
 
 
 def _enable_windows_ansi():
