@@ -47,6 +47,45 @@ Hits by initial distance (solved/total):
 | off, T=1.0 | 4/6 | 0/7 | 0/7 |
 | on, T=1.0 | 0/6 | 0/7 | 0/7 |
 
+## What the model actually answered
+
+Before reading the table above as skill, look at the replies. Across the
+893 moves of the run the model used nine legal tokens but answered `R'`
+531 times (59.5%). `python baselines.py` prints this breakdown from the
+JSONL.
+
+| RAG | Temp | Distinct moves | Games that were only `R'` | Three most frequent |
+|---|---|---|---|---|
+| off | 0.0 | 2 | 19/20 | `R'` 141 · `U'` 1 |
+| off | 0.5 | 5 | 10/20 | `R'` 122 · `U` 6 · `U'` 6 |
+| off | 1.0 | 8 | 4/20 | `R'` 96 · `R2` 15 · `U` 10 |
+| on | 0.0 | 6 | 0/20 | `R'` 64 · `U` 29 · `F2` 25 |
+| on | 0.5 | 8 | 0/20 | `R'` 61 · `U` 34 · `R2` 28 |
+| on | 1.0 | 8 | 0/20 | `R'` 47 · `U` 38 · `U2` 25 |
+
+At temperature 0 without RAG, 19 of the 20 games are the same token
+repeated until the move limit. Zero invalid replies is a consequence of
+that collapse, not evidence that the model follows the format well.
+
+## Control policies
+
+`baselines.py` plays the same 20 cases with no model at all, same 8-move
+limit, so the solved rate has something to be compared against. Intervals
+are Wilson 95%.
+
+| Policy | Solved | Games with a repeat |
+|---|---|---|
+| Uniform random over the nine moves (200 trials) | 242/4000 (6.0%) [5.4%, 6.8%] | 2386/4000 |
+| **Always `R'`, ignoring the cube** | **3/20 (15.0%) [5.2%, 36.0%]** | **17/20** |
+| Sampling the observed move frequency (200 trials) | 522/4000 (13.1%) [12.0%, 14.1%] | 3319/4000 |
+| Model, RAG off, T=0.0 | 3/20 (15.0%) | 17/20 |
+| Model, RAG off, all temperatures | 11/60 (18.3%) [10.6%, 29.9%] | 44/60 |
+| Model, RAG on, all temperatures | 0/60 (0.0%) [0.0%, 6.0%] | 44/60 |
+
+The constant policy and the model at T=0.0 without RAG score the same
+3/20 with the same 17/20 repeats. Repeating `R'` solves exactly the three
+one-move cases whose answer is `R`, `R2` or `R'`.
+
 Every `RAG on` game reached the 8-move limit without solving; without
 RAG, 11 games were solved and 49 reached the limit. In this run the two
 similar examples did not help and the repeated-state rate stayed high in
