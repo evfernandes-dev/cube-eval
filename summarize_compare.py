@@ -110,7 +110,7 @@ def summarize(games, examples=()):
         key: stats_for(grouped[key], examples) for key in STRATEGIES
     }
     left, right = STRATEGIES
-    winner = cubogui.compare_winner(strategies[left], strategies[right])
+    winner = agent.compare_winner(strategies[left], strategies[right])
     if winner == "left":
         winner = left
     elif winner == "right":
