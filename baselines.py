@@ -58,3 +58,19 @@ def uniform_policy(rng, _state):
 def constant_policy(_rng, _state, move=CONSTANT_MOVE):
     """Repete sempre o mesmo giro, sem olhar o estado."""
     return move
+
+
+def observed_policy(counts):
+    """Amostra giros com a frequência observada, mas ignorando o estado.
+
+    Separa o viés de saída do modelo da leitura do cubo: se esta política
+    empata com o modelo, o que o modelo faz é só repetir o próprio viés.
+    """
+    moves = sorted(counts)
+    weights = [counts[move] for move in moves]
+    if not moves or sum(weights) <= 0:
+        raise ValueError("preciso de pelo menos um giro com contagem")
+
+    def policy(rng, _state):
+        return rng.choices(moves, weights)[0]
+    return policy
