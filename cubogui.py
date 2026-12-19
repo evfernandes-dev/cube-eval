@@ -1314,18 +1314,10 @@ class CubeApp:
         self.status_title.configure(text=text, fg=color)
 
     def _clear_log(self):
-        self.log_text.configure(state="normal")
-        self.log_text.delete("1.0", "end")
-        self.log_text.configure(state="disabled")
+        _clear_text(self.log_text)
 
     def _append_log(self, text, tag=None):
-        self.log_text.configure(state="normal")
-        if tag:
-            self.log_text.insert("end", text + "\n", tag)
-        else:
-            self.log_text.insert("end", text + "\n")
-        self.log_text.see("end")
-        self.log_text.configure(state="disabled")
+        _append_text(self.log_text, text, tag)
 
     def _sort_cube(self):
         if self.busy:
@@ -1717,23 +1709,15 @@ class CubeApp:
         return (self.compare_left_stats_label if side == "left"
                 else self.compare_right_stats_label)
 
+    def _compare_log(self, side):
+        return (self.compare_left_log_text if side == "left"
+                else self.compare_right_log_text)
+
     def _compare_clear_log(self, side):
-        widget = (self.compare_left_log_text if side == "left"
-                  else self.compare_right_log_text)
-        widget.configure(state="normal")
-        widget.delete("1.0", "end")
-        widget.configure(state="disabled")
+        _clear_text(self._compare_log(side))
 
     def _compare_append_log(self, side, text, tag=None):
-        widget = (self.compare_left_log_text if side == "left"
-                  else self.compare_right_log_text)
-        widget.configure(state="normal")
-        if tag:
-            widget.insert("end", text + "\n", tag)
-        else:
-            widget.insert("end", text + "\n")
-        widget.see("end")
-        widget.configure(state="disabled")
+        _append_text(self._compare_log(side), text, tag)
 
     def _set_compare_status(self, text, color=MUTED):
         self.compare_status.configure(text=text, fg=color)
@@ -2029,6 +2013,22 @@ class CubeApp:
             else:
                 self.compare_right_score_label.configure(fg=color)
                 self.compare_right_difficulty_label.configure(fg=color)
+
+
+def _clear_text(widget):
+    widget.configure(state="normal")
+    widget.delete("1.0", "end")
+    widget.configure(state="disabled")
+
+
+def _append_text(widget, text, tag=None):
+    widget.configure(state="normal")
+    if tag:
+        widget.insert("end", text + "\n", tag)
+    else:
+        widget.insert("end", text + "\n")
+    widget.see("end")
+    widget.configure(state="disabled")
 
 
 def enable_dpi_awareness():
