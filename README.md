@@ -1,5 +1,7 @@
 # cube-eval
 
+[![tests](https://github.com/evfernandes-dev/cube-eval/actions/workflows/tests.yml/badge.svg)](https://github.com/evfernandes-dev/cube-eval/actions/workflows/tests.yml)
+
 Does showing Qwen2.5 3B two similar examples help it solve more 2×2 cubes
 and repeat fewer positions? This lab asks the same local model to play the
 same 20 positions with and without retrieved examples at three
@@ -11,6 +13,11 @@ keeps score. Everything runs locally through Ollama; no external inference
 API is called.
 
 ## Results (seed 42)
+
+Every game of this run is in
+[`results/benchmark_t00-10_s42.jsonl`](results/benchmark_t00-10_s42.jsonl),
+one JSONL line per game, so the tables below can be recomputed from a clean
+clone without running the model.
 
 Verified run: 120/120 games, `qwen2.5:3b` (digest
 `357c53fb659c...`, Ollama 0.40.22), 8-move limit, same 20 cases in all
