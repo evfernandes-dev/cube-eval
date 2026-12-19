@@ -264,12 +264,50 @@ Python installer on Windows and macOS.
   moves on wins, RAG deltas in percentage points and hits by initial
   distance.
 
+## Audit the numbers yourself
+
+No model and no network needed; the run is committed.
+
+```console
+python summarize_compare.py
+python baselines.py
+python -m unittest -v
+```
+
+`summarize_compare.py` rebuilds the Flash × Fast scoreboard from
+`results/compare_flash_fast_t05_s42.jsonl`; `baselines.py` rebuilds the move
+distribution, the control policies and the McNemar tests from
+`results/benchmark_t00-10_s42.jsonl`. Every record carries the case and
+corpus SHA-256, the model digest, the Ollama version and the seed of each
+step, so a rerun that disagrees can be traced to what changed.
+
+## Reading the numbers
+
+Counts this small move a lot, so the README reports Wilson 95% intervals
+and treats single-case gaps as noise:
+
+- Flash 8/20 is [21.9%, 61.3%] and fast 7/20 is [18.1%, 56.7%]. The
+  intervals overlap almost entirely; **"winner: flash" is the tab's
+  tie-break rule, not a measured advantage.**
+- Model without RAG, 11/60, is [10.6%, 29.9%]; uniform random is 6.0%
+  and the constant `R'` policy is 15.0%. The model is inside the range of
+  policies that never look at the cube.
+- The RAG comparison is paired by case and seed, so the test is McNemar on
+  the discordant pairs, not a two-sample test: 11 × 0 and p = 0.0010 over
+  all temperatures, p = 0.25, 0.125 and 0.125 within each one.
+
 ## Limitations
 
 - Pilot only: 20 cases, one model, one seed, one run. The numbers are
   descriptive and do not establish a general RAG effect.
 - It compares retrieved examples with no examples; it cannot separate the
   quality of retrieval from the effect of seeing any examples at all.
+- All nine examples in `RAG.md` start three moves from solved and show a
+  3→2 move, so a one-move or two-move case is always served an
+  out-of-distribution demonstration. Copy rate is 36.7% with RAG on.
+- The Flash and Fast strategies also remove moves from `allowed_moves`
+  (7.75 and 7.98 of 9 on average). There is no run with cycle avoidance and
+  no retrieval, so their 40% and 35% cannot be credited to retrieval alone.
 - The three RAG-on conditions solved 0/60; the 8-move limit may hide part of
   the model's ability, and no distance-3 case was solved in any condition.
 - Seeds pair the conditions and logs include model digest and Ollama
@@ -297,9 +335,13 @@ in `results.jsonl`, outside Git.
 - `cuboeval.py` — menu, cube drawing, CLI arguments, evaluation and tables.
 - `cubogui.py` — dark Tkinter interface with perspective 3D cubes rotated with the mouse and Partida, Benchmark and Comparar tabs.
 - `summarize_compare.py` — reads the comparison JSONL and prints the Flash × Fast scoreboard.
+- `baselines.py` — control policies, move distribution, McNemar and Wilson intervals, all offline.
 - `test_cube.py` — offline `unittest` suite with simulated replies only in tests.
 - `test_gui.py` — tests for the 3D projection, mouse rotation, GUI game/benchmark flow and the Comparar tab.
 - `test_summarize_compare.py` — tests for `summarize_compare.py` with a fake JSONL.
+- `test_baselines.py` — tests for the control policies and the statistics.
 - `RAG.md` — English retrieval document and worked linear algebra.
+- `results/benchmark_t00-10_s42.jsonl` — the 120-game run behind the main table.
 - `results/compare_flash_fast_t05_s42.jsonl` — the 40-game Flash × Fast run at T=0.5 and seed 42.
+- `.github/workflows/tests.yml` — CI running the suite on Python 3.11 and 3.12.
 - `README.md`, `.gitignore`.
