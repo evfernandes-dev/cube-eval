@@ -33,8 +33,10 @@ one return to an already seen state. Means use wins only.
 | off | 1.0 | 4/20 (20.0%) | 14/20 | 0 | 1.5 | 0.5 |
 | on | 1.0 | 0/20 (0.0%) | 13/20 | 0 | — | — |
 
-RAG effect on solved rate (on minus off): **−15.0 p.p.** at T=0.0,
-**−20.0 p.p.** at T=0.5, **−20.0 p.p.** at T=1.0.
+RAG effect on solved rate (on minus off): −15.0 p.p. at T=0.0, −20.0 p.p.
+at T=0.5, −20.0 p.p. at T=1.0. Read the two sections after this one before
+treating that gap as evidence about retrieval: it is explained by the
+model collapsing on a single token when it has no examples.
 
 Hits by initial distance (solved/total):
 
@@ -86,15 +88,27 @@ The constant policy and the model at T=0.0 without RAG score the same
 3/20 with the same 17/20 repeats. Repeating `R'` solves exactly the three
 one-move cases whose answer is `R`, `R2` or `R'`.
 
-Every `RAG on` game reached the 8-move limit without solving; without
-RAG, 11 games were solved and 49 reached the limit. In this run the two
-similar examples did not help and the repeated-state rate stayed high in
-every condition (13–16 of 20). That repeats the cycle problem from
-[hanoi-eval](https://github.com/evfernandes-dev/hanoi-eval), where closed
-loops were also the main failure mode; here Python keeps playing after a
-repeat so we can measure whether the model escapes, instead of stopping at
-the first return. Temperature alone showed no clear pattern (3, 4 and 4
-wins out of 20 without RAG).
+## What this run supports
+
+Every `RAG on` game reached the 8-move limit without solving; without RAG,
+11 games were solved and 49 reached the limit. The paired McNemar test over
+the 120 games gives 11 × 0 discordant pairs, p = 0.0010, so the difference
+is real **in this setup**. What it is not is a measurement of retrieval.
+
+Without examples the model answers `R'` almost always, and that constant
+happens to solve three of the six one-move cases. The retrieved examples
+break the loop — six to eight distinct moves instead of two — and the lucky
+constant goes with it. Split by temperature the effect no longer holds
+(p = 0.25, 0.125, 0.125), which is what you expect when the whole gap rests
+on three to four cases.
+
+The honest reading: **neither condition shows cube skill.** Without RAG the
+model is a constant policy that ties with `baselines.py`; with RAG it is a
+diversified policy that still never solves. The repeated-state rate stayed
+high everywhere (13–16 of 20), repeating the cycle problem from
+[hanoi-eval](https://github.com/evfernandes-dev/hanoi-eval); here Python
+keeps playing after a repeat so we can measure whether the model escapes,
+instead of stopping at the first return.
 
 ## Flash × Fast comparison (T=0.5, seed 42)
 
