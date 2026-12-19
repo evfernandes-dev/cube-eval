@@ -65,70 +65,8 @@ FACE_FRAMES = {
 }
 
 
-def compare_copy_stats(game, examples):
-    """Conta cópias do giro do 1º exemplo recuperado nos passos válidos."""
-    by_number = {example.number: example for example in examples or ()}
-    copies = 0
-    opportunities = 0
-    for entry in (game or {}).get("history") or ():
-        retrieved = entry.get("retrieved") or ()
-        move = entry.get("move")
-        if not retrieved or move is None:
-            continue
-        first = retrieved[0]
-        number = first.get("number") if isinstance(first, dict) else None
-        example = by_number.get(number)
-        if example is None:
-            continue
-        opportunities += 1
-        if move == example.move:
-            copies += 1
-    return copies, opportunities
-
-
-def compare_stats(games, examples=()):
-    """Resumo do placar de um lado; sem acertos a média fica em 0."""
-    games = list(games or ())
-    solved = [game for game in games if game.get("status") == "solved"]
-    solved_moves = [int(game.get("total_moves") or 0) for game in solved]
-    total_moves = sum(int(game.get("total_moves") or 0) for game in games)
-    mean_moves = (sum(solved_moves) / len(solved_moves)
-                  if solved_moves else 0.0)
-    by_difficulty = {distance: {"total": 0, "solved": 0}
-                     for distance in (1, 2, 3)}
-    for game in games:
-        try:
-            distance = int(game.get("difficulty"))
-        except (TypeError, ValueError):
-            continue
-        if distance not in by_difficulty:
-            continue
-        by_difficulty[distance]["total"] += 1
-        if game.get("status") == "solved":
-            by_difficulty[distance]["solved"] += 1
-    copies = 0
-    opportunities = 0
-    for game in games:
-        game_copies, game_opportunities = compare_copy_stats(game, examples)
-        copies += game_copies
-        opportunities += game_opportunities
-    copy_rate = copies / opportunities if opportunities else 0.0
-    return {
-        "games": len(games),
-        "solved": len(solved),
-        "repetitions": sum(int(game.get("repetitions") or 0)
-                           for game in games),
-        "invalid": sum(1 for game in games
-                       if game.get("status") == "invalid_response"),
-        "total_moves": total_moves,
-        "mean_moves": mean_moves,
-        "by_difficulty": by_difficulty,
-        "copy_copies": copies,
-        "copy_opportunities": opportunities,
-        "copy_rate": copy_rate,
-    }
-
-
+compare_copy_stats = agent.compare_copy_stats
+compare_stats = agent.compare_stats
 compare_winner = agent.compare_winner
 
 
