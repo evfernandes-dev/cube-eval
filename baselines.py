@@ -7,6 +7,7 @@ relatada no README é habilidade do modelo ou piso do problema.
 
 import collections
 import json
+import math
 import random
 from pathlib import Path
 
@@ -117,3 +118,29 @@ def single_move_games(records, rag=None, move=CONSTANT_MOVE):
         if moves and set(moves) == {move}:
             repeats += 1
     return repeats, total
+
+
+def paired_outcomes(records, temperature=None):
+    """Pares (sem RAG, com RAG) do mesmo caso e temperatura."""
+    by_key = {}
+    for record in records:
+        if temperature is not None and record.get("temperature") != temperature:
+            continue
+        key = (record.get("case_id"), record.get("temperature"))
+        by_key.setdefault(key, {})[bool(record.get("rag"))] = (
+            record.get("status") == "solved")
+    return [(value[False], value[True]) for value in by_key.values()
+            if False in value and True in value]
+
+
+def mcnemar(pairs):
+    """McNemar exato: discordâncias sob binomial(n, 0,5), duas caudas."""
+    only_first = sum(1 for first, second in pairs if first and not second)
+    only_second = sum(1 for first, second in pairs if second and not first)
+    total = only_first + only_second
+    if total == 0:
+        return {"only_first": 0, "only_second": 0, "p_value": 1.0}
+    smaller = min(only_first, only_second)
+    tail = sum(math.comb(total, k) for k in range(smaller + 1)) / 2 ** total
+    return {"only_first": only_first, "only_second": only_second,
+            "p_value": min(1.0, 2 * tail)}
