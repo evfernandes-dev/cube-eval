@@ -12,6 +12,8 @@ import cube
 
 TRIALS = 200
 BASELINE_SEED = 1
+# Giro que o modelo repete em 59,5% das respostas do benchmark.
+CONSTANT_MOVE = "R'"
 
 
 def play(policy, state, rng, limit=agent.MAX_MOVES):
@@ -51,3 +53,8 @@ def run_policy(policy, cases=None, trials=TRIALS, seed=BASELINE_SEED):
 def uniform_policy(rng, _state):
     """Sorteia um giro qualquer entre os nove, ignorando o estado."""
     return rng.choice(cube.MOVES)
+
+
+def constant_policy(_rng, _state, move=CONSTANT_MOVE):
+    """Repete sempre o mesmo giro, sem olhar o estado."""
+    return move
