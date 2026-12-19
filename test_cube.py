@@ -159,34 +159,35 @@ class CornerTests(unittest.TestCase):
                          ("WRG", "RYG", "WOB", "WBR", "YRB", "OWG", "YBO", "GYO"))
 
     def test_solved_cube_has_eight_distinct_pieces(self):
-        pieces = agent.corner_pieces(cube.SOLVED)
-        identities = [identity for identity, _ in pieces]
+        colors = agent.corner_colors(cube.SOLVED)
+        identities = ["".join(sorted(colors)) for colors in colors]
         self.assertEqual(len(set(identities)), 8)
         self.assertEqual(tuple(identities),
                          ("GRW", "GOW", "BOW", "BRW", "GRY", "GOY", "BOY", "BRY"))
-        self.assertEqual(agent.corner_colors(cube.SOLVED),
+        self.assertEqual(colors,
                          ("WRG", "WGO", "WOB", "WBR", "YGR", "YOG", "YBO", "YRB"))
 
     def test_moves_keep_piece_identity_and_change_orientation_only_in_order(self):
-        solved_pieces = sorted(identity for identity, _ in agent.corner_pieces(cube.SOLVED))
+        solved = agent.corner_colors(cube.SOLVED)
+        solved_pieces = sorted("".join(sorted(colors)) for colors in solved)
         state = cube.apply_move(cube.SOLVED, "R")
-        moved = agent.corner_pieces(state)
-        self.assertEqual(sorted(identity for identity, _ in moved), solved_pieces)
-        self.assertNotEqual(agent.corner_colors(state), agent.corner_colors(cube.SOLVED))
-        self.assertTrue(all(len(colors) == 3 for _, colors in moved))
+        moved = agent.corner_colors(state)
+        self.assertEqual(sorted("".join(sorted(colors)) for colors in moved),
+                         solved_pieces)
+        self.assertNotEqual(moved, solved)
+        self.assertTrue(all(len(colors) == 3 for colors in moved))
 
     def test_documented_examples_keep_the_eight_pieces(self):
         text = (ROOT / "RAG.md").read_text(encoding="utf-8")
         section = text.split("## Retrieval examples", 1)[1]
         pairs = re.findall(RagDocumentTests.EXAMPLE_PATTERN, section)
-        solved = sorted(identity for identity, _ in agent.corner_pieces(cube.SOLVED))
+        solved = sorted("".join(sorted(colors))
+                        for colors in agent.corner_colors(cube.SOLVED))
         for number, state, _, after in pairs:
             for value in (state, after):
-                pieces = agent.corner_pieces(value)
-                self.assertEqual(sorted(identity for identity, _ in pieces),
+                colors = agent.corner_colors(value)
+                self.assertEqual(sorted("".join(sorted(item)) for item in colors),
                                  solved, number)
-                for identity, colors in pieces:
-                    self.assertEqual(identity, "".join(sorted(colors)))
 
 
 class SimilarityTests(unittest.TestCase):

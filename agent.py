@@ -47,11 +47,6 @@ def corner_colors(state):
     return tuple("".join(clean[index] for index in indices) for _, indices in CORNERS)
 
 
-def corner_pieces(state):
-    """Identidade da peça (cores ordenadas) e ordem que define a orientação."""
-    return tuple(("".join(sorted(colors)), colors) for colors in corner_colors(state))
-
-
 @dataclass(frozen=True)
 class Example:
     number: int
